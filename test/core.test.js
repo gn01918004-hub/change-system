@@ -750,3 +750,21 @@ test('點位 CSV → 案件既有底圖：自動判斷 97→67＋共同點修正
   const rep = Core.planBaseWrite(r, { d2c }, { mode: 'replace', convert: sg.convert, shift: sg.shift });
   assert.ok(rep.d2d && rep.d2b && Core.parseDbf(rep.d2c).nrec === 4);
 });
+
+test('GPS CSV 套定：xform 換算後 CNT 是換過的坐標；和既有 D20 點同位置（不同點名）視為重測不寫', () => {
+  const csv = 'PT,N,E,H,CODE\n1,2708209.313,216162.358,6.763,30\n41,2708183.929,216119.119,4.776,10\n';
+  const xf = Core.makeXform('97to67', { dE: -0.3, dN: -0.065 });
+  const r = Core.csvToCntMac(csv, 'a.csv', { xform: xf });
+  const q = Core.twd97to67(2708209.313, 216162.358);
+  const cnt = r.files.find((f) => /\.cnt$/i.test(f.name)).content;
+  assert.ok(cnt.indexOf((q[0] - 0.065).toFixed(3) + ',' + (q[1] - 0.3).toFixed(3)) >= 0, cnt.slice(0, 120));
+  assert.strictEqual(Core.makeXform('none'), null);
+  // 41 換算後落在既有 D20 Q10 上 → near（預設不寫）
+  const q41 = xf(2708183.929, 216119.119);
+  const d20 = mgDbf(MF20, [{ CTL_NAME: 'Q10', CTL_Y: q41[0].toFixed(3), CTL_X: q41[1].toFixed(3) }]);
+  const d14 = mgDbf(MF14, [{ COT_NUMBER: 5, COT_REF: 10, COT_Y: '2708000.00000000', COT_X: '215000.00000000', COT_MATTER: 0 }]);
+  const plan = Core.planDbfWrite({ d14, d20, points: [{ key: 'a', name: '1', code: '30', y: q[0], x: q[1] }, { key: 'b', name: '41', code: '10', y: q41[0], x: q41[1] }] });
+  const b = plan.rows.find((x) => x.key === 'b');
+  assert.strictEqual(b.status, 'near'); assert.ok(/D20 Q10/.test(b.reason));
+  assert.strictEqual(plan.rows.find((x) => x.key === 'a').status, 'new');
+});

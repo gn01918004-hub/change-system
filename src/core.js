@@ -592,6 +592,10 @@
         flags: [], note: {}
       };
       p.N = parseFloat(p.n); p.E = parseFloat(p.e); p.H = parseFloat(p.h);
+      // 套定：坐標系統換算（97↔67＋共同點修正），在這裡就換好，後面的 CNT、MAC、寫入都用換過的坐標
+      if (opts.xform && isFinite(p.N) && isFinite(p.E) && isYVal(p.n) && isXVal(p.e)) {
+        var q = opts.xform(p.N, p.E); p.N0 = p.N; p.E0 = p.E; p.N = q[0]; p.E = q[1]; p.n = q[0].toFixed(4); p.e = q[1].toFixed(4);
+      }
       return p;
     });
 
@@ -1380,6 +1384,11 @@
     var badTo = String(input.badCodeTo || '11');
     var idx14 = d14Index(d14), idx20 = d20Index(d20);
     var usedNum = {}, used20 = {}, maxRef = idx14.maxRef;
+    // 位置比對：和既有 D14（任何編碼）、D20 點 6 公分內＝同一點（不同點號也算，例如測站、控制點又測了一次）
+    var allPts = [];
+    if (d14) d14.records.forEach(function (r) { if (r.deleted) return; var N = parseFloat(r.values.COT_Y), E = parseFloat(r.values.COT_X); if (N && E) allPts.push({ N: N, E: E, label: 'D14 ' + parseInt(r.values.COT_NUMBER, 10) + '.' + pad(parseInt(r.values.COT_REF, 10) || 0, 2) }); });
+    if (d20) d20.records.forEach(function (r) { if (r.deleted) return; var N = parseFloat(r.values.CTL_Y), E = parseFloat(r.values.CTL_X); if (N && E) allPts.push({ N: N, E: E, label: 'D20 ' + r.values.CTL_NAME.trim() }); });
+    var posGrid = ptGrid(allPts, 5);
     Object.keys(idx14.refByNum).forEach(function (n) { usedNum[n] = 1; });
     Object.keys(idx20).forEach(function (k) { used20[k] = 1; });
     var rows = [];
@@ -1411,6 +1420,10 @@
           var d = Math.hypot(c.y - row.y, c.x - row.x);
           if (!near || d < near.d) near = { d: d, what: 'D14 已有參考點 ' + parseInt(name, 10) + '.' + pad(c.ref, 2) };
         });
+      }
+      if (!near || near.d > NEAR_M) {
+        var pm = ptNear(posGrid, row.x, row.y, NEAR_M);
+        if (pm) near = { d: pm.d, what: '和既有 ' + pm.q.label + ' 位置相同' };
       }
       if (near) row.dist = near.d;
       if (near && near.d <= NEAR_M) {
@@ -2456,6 +2469,14 @@
         (useShift ? '；用共同點修正 ΔE ' + mE.toFixed(3) + '、ΔN ' + mN.toFixed(3) + ' m，修正後共同點差 ' + (maxRes * 100).toFixed(1) + ' cm 內' : '') };
   }
 
+  /** 換算函式：convert（'none'|'97to67'|'67to97'）＋共同點修正 shift → function(N, E) → [N, E]；不用換回傳 null */
+  function makeXform(convert, shift) {
+    var f = convert === '97to67' ? twd97to67 : convert === '67to97' ? twd67to97 : null;
+    if (!f) return null;
+    var sh = shift || { dE: 0, dN: 0 };
+    return function (N, E) { var q = f(N, E); return [q[0] + sh.dN, q[1] + sh.dE]; };
+  }
+
   /**
    * 底圖點寫進案件既有的 D2C（或整組取代）。
    * r：csvToBase 的結果；existing：{ d2c, d2d, d2b }（parseDbf，可缺）；
@@ -2669,6 +2690,7 @@
     planMerge: planMerge,
     csvToBase: csvToBase,
     planBaseWrite: planBaseWrite,
+    makeXform: makeXform,
     suggestBaseConvert: suggestBaseConvert,
     planDxfMerge: planDxfMerge,
     dxfLayerDefault: dxfLayerDefault,

@@ -289,7 +289,11 @@
           angleDecimals: o.angleDecimals, distDecimals: o.distDecimals, decisions: state.decisions[key] || {}, codeOverrides: state.codes[key] || {}, noCodeAs: state.askAs[key], badCodeTo: o.badCodeTo,
           outName: state.inputs.length === 1 ? (o.outName || undefined) : undefined };
         if (state.dbf) opt.known = Core.knownFromDbf(state.dbf.D14 && state.dbf.D14.db, state.dbf.D20 && state.dbf.D20.db);
+        // 套定：GPS CSV 和案件 D14／D20 的坐標系統不同時（97↔67），找共同點換算＋修正
+        var align = state.kind === 'csv2cntmac' && state.dbf ? gpsAlign(inp, opt) : null;
+        if (align && align.xform) opt.xform = align.xform;
         var x = state.kind === 'raw2mac' ? Core.rawToMac(inp.text, inp.name, opt) : Core.csvToCntMac(inp.text, inp.name, opt);
+        x.align = align;
         x.source = inp.name;
         x.key = key;
         x._inp = inp; x._opt = opt;
@@ -308,7 +312,7 @@
           if (!any) return x;
           var opt2 = Object.assign({}, x._opt, { rename: rn });
           var y = state.kind === 'raw2mac' ? Core.rawToMac(x._inp.text, x._inp.name, opt2) : Core.csvToCntMac(x._inp.text, x._inp.name, opt2);
-          y.source = x.source; y.key = x.key; y._inp = x._inp; y._opt = opt2; y.renamedCount = Object.keys(rn.byLine).length + Object.keys(rn.byName).length;
+          y.source = x.source; y.key = x.key; y._inp = x._inp; y._opt = opt2; y.align = x.align; y.renamedCount = Object.keys(rn.byLine).length + Object.keys(rn.byName).length;
           return y;
         });
       }
@@ -969,6 +973,7 @@
     }
     var plan = makeDbfPlan(r);
     state.dbfPlan = plan;
+    var alignHtml = r.kind === 'csv2cntmac' ? r.parts.map(alignBoxHtml).join('') : '';
     var S = { new: ['新增', 'ok'], renumbered: ['自動改號', 'w'], edited: ['手動指定', 'ok'], needCode: ['缺編碼', 'x'], conflict: ['衝突', 'x'], skip: ['無法寫入', 'x'], excluded: ['不寫入', ''], noFile: ['缺檔案', 'x'],
       near: ['重測・未寫入', 'w'], remeasure: ['重測→新參考點', 'w'] };
     var h = '<p class="sum">' +
@@ -1012,7 +1017,8 @@
       '<button class="btn primary" type="button" id="dbfDl"' + (canWrite ? '' : ' disabled') + '>⬇ 下載新的 D14 / D20</button>' +
       '<button class="btn" type="button" id="dbfTable">⬇ 下載對照表</button><span id="dbfSaveDir"></span>' +
       (window.showDirectoryPicker ? '' : '<span class="muted">這個瀏覽器不能直接寫回原檔，請用 Chrome 或 Edge，或下載後自己取代。</span>') + '</div>';
-    $('dbf').innerHTML = h;
+    $('dbf').innerHTML = alignHtml + h;
+    bindAlignBox(r);
 
     var edit = function (k) { return (state.dbfEdits[k] = state.dbfEdits[k] || {}); };
     Array.prototype.forEach.call($('dbf').querySelectorAll('.dchk'), function (c) {
@@ -2686,6 +2692,74 @@
     fit(); guide();
   }
 
+  // ═════════════ 套定：GPS CSV 和案件 D14／D20 的坐標系統（97↔67）＋共同點修正 ═════════════
+
+  /** 每個 CSV 的套定：auto（自動）或使用者指定 none／97to67／67to97 */
+  function gpsAlignRefPts() {
+    var d = state.dbf || {}, ref = [];
+    if (d.D14) d.D14.db.records.forEach(function (q) { if (q.deleted) return; var E = parseFloat(q.values.COT_X), N = parseFloat(q.values.COT_Y); if (E && N) ref.push({ E: E, N: N, k: (+q.values.COT_NUMBER) + '.' + String(+q.values.COT_REF).padStart(2, '0'), t: 'D14' }); });
+    if (d.D20) d.D20.db.records.forEach(function (q) { if (q.deleted) return; var E = parseFloat(q.values.CTL_X), N = parseFloat(q.values.CTL_Y); if (E && N) ref.push({ E: E, N: N, k: q.values.CTL_NAME.trim(), t: 'D20' }); });
+    return ref;
+  }
+  function gpsAlign(inp, opt) {
+    var key = inputKey(inp);
+    state.gpsAlign = state.gpsAlign || {};
+    var choice = state.gpsAlign[key] || 'auto';
+    var ref = gpsAlignRefPts();
+    if (!ref.length) return null;
+    // 先不換讀一次，拿點位來找共同點
+    var raw = Core.csvToCntMac(inp.text, inp.name, Object.assign({}, opt, { xform: null }));
+    var rows = raw.points.filter(function (p) { return isFinite(p.N) && isFinite(p.E) && p.N && p.E; }).map(function (p) { return { name: p.name, code: p.code, y: p.N, x: p.E }; });
+    var job = (state.dbf.D14 || state.dbf.D20).name.replace(/\.[^.]*$/, '');
+    var jobDatum = Core.sectionDatum(Core.sectionCode(job));
+    var sg = Core.suggestBaseConvert(rows, ref, jobDatum);
+    var convert = choice === 'auto' ? sg.convert : choice;
+    var shift = choice === 'auto' || choice === sg.convert ? sg.shift : null;
+    return { key: key, choice: choice, sg: sg, convert: convert, shift: shift, xform: Core.makeXform(convert, shift), job: job, jobDatum: jobDatum, rows: rows };
+  }
+  function alignBoxHtml(p) {
+    var a = p.align; if (!a) return '';
+    var cvTxt = { none: '不換', '97to67': '97 → 67', '67to97': '67 → 97' };
+    var bad = a.convert !== 'none' && !a.shift;
+    return '<div class="alignbox' + (a.convert !== 'none' ? ' on' : '') + '" data-key="' + esc(a.key) + '"><div class="alh"><b>📐 套定</b>　' + esc(p.source) + ' → 案件 <b>' + esc(a.job) + '</b>' +
+      (Core.SECTION_NAMES[Core.sectionCode(a.job)] ? ' ' + esc(Core.SECTION_NAMES[Core.sectionCode(a.job)]) : '') + '（' + (a.jobDatum === 'TWD67' ? '67 段' : '97 段') + '）</div>' +
+      '<div style="margin:6px 0"><span class="bmdat"><span class="seg">' + [['auto', '自動（' + cvTxt[a.sg.convert] + '）'], ['none', '不換'], ['97to67', '97→67'], ['67to97', '67→97']].map(function (c) {
+        return '<button type="button" class="alCv' + (a.choice === c[0] ? ' on' : '') + '" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</span></span> <button class="btn small alView" type="button">🔍 在案件圖上看</button></div>' +
+      '<div class="muted">' + esc(a.sg.why || '') + (bad ? '<span class="warnTxt">（沒有共同點修正：近似公式，誤差約 1～2 m）</span>' : '') + '</div>' +
+      (a.convert !== 'none' ? '<div class="muted">下面的 CNT、MAC、寫入 D14／D20 都已經用換算後的坐標。</div>' : '') + '</div>';
+  }
+  function bindAlignBox(r) {
+    Array.prototype.forEach.call(document.querySelectorAll('.alignbox'), function (box) {
+      var key = box.getAttribute('data-key');
+      Array.prototype.forEach.call(box.querySelectorAll('.alCv'), function (b) { b.onclick = function () { state.gpsAlign[key] = b.getAttribute('data-v'); state.dbfEdits = {}; run(); }; });
+      box.querySelector('.alView').onclick = function () { var p = r.parts.filter(function (x) { return x.align && x.align.key === key; })[0]; if (p) alignPreview(p); };
+    });
+  }
+  /** 預覽：案件的 D14（灰）、D20（綠）和換算後的 CSV 點（紅）、共同點（藍圈） */
+  function alignPreview(p) {
+    var a = p.align, ref = gpsAlignRefPts();
+    var pts = p.points.filter(function (q) { return isFinite(q.N) && isFinite(q.E) && q.N && q.E; });
+    if (!pts.length) return;
+    var minE = Infinity, maxE = -Infinity, minN = Infinity, maxN = -Infinity;
+    pts.forEach(function (q) { minE = Math.min(minE, q.E); maxE = Math.max(maxE, q.E); minN = Math.min(minN, q.N); maxN = Math.max(maxN, q.N); });
+    var pad = Math.max(30, Math.max(maxE - minE, maxN - minN) * 0.3); minE -= pad; maxE += pad; minN -= pad; maxN += pad;
+    var W = 900, H = 600, wE = maxE - minE, wN = maxN - minN;
+    if (wE / wN < W / H) { var ad = (wN * W / H - wE) / 2; minE -= ad; maxE += ad; } else { var ad2 = (wE * H / W - wN) / 2; minN -= ad2; maxN += ad2; }
+    var s = W / (maxE - minE), X = function (E) { return ((E - minE) * s).toFixed(1); }, Y = function (N) { return ((maxN - N) * s).toFixed(1); };
+    var inB = function (q) { return q.E > minE && q.E < maxE && q.N > minN && q.N < maxN; };
+    var out = ['<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" style="width:100%;background:#fff;border:1px solid var(--line);border-radius:8px">'];
+    ref.filter(inB).forEach(function (q) { out.push('<circle cx="' + X(q.E) + '" cy="' + Y(q.N) + '" r="' + (q.t === 'D20' ? 4 : 2.2) + '" fill="' + (q.t === 'D20' ? '#11845b' : '#9aa5b1') + '"><title>' + esc(q.t + ' ' + q.k) + '</title></circle>'); });
+    pts.forEach(function (q) { out.push('<circle cx="' + X(q.E) + '" cy="' + Y(q.N) + '" r="3" fill="#e5484d"><title>' + esc(q.name + (q.code ? '.' + q.code : '')) + '</title></circle>'); });
+    var cv = Core.makeXform(a.convert, a.shift) || function (N, E) { return [N, E]; };
+    (a.sg.pairs || []).forEach(function (pp) { var q = cv(pp.row.y, pp.row.x); out.push('<circle cx="' + X(q[1]) + '" cy="' + Y(q[0]) + '" r="9" fill="none" stroke="#1f6feb" stroke-width="2"><title>共同點 ' + esc(pp.row.name + ' ↔ ' + (pp.ref.k || '')) + '</title></circle>'); });
+    out.push('</svg>');
+    modal('<h3>📐 套定預覽 <span class="muted">' + esc(p.source) + ' → ' + esc(a.job) + '</span></h3>' +
+      '<div class="legend"><span><i style="background:#e5484d"></i>CSV 點（' + ({ none: '原坐標', '97to67': '換成 67', '67to97': '換成 97' })[a.convert] + (a.shift ? '＋共同點修正' : '') + '）</span><span><i style="background:#9aa5b1"></i>案件 D14</span><span><i style="background:#11845b"></i>案件 D20 補點</span><span><i style="border:2px solid #1f6feb"></i>共同點</span></div>' +
+      '<div style="margin-top:8px">' + out.join('') + '</div><p class="muted">紅點應該落在案件的點旁邊；共同點（藍圈）應該和綠點、灰點重疊。滑鼠移到點上可以看點名。</p>' +
+      '<div style="text-align:right"><button class="btn primary" id="alOk">關閉</button></div>', true);
+    $('alOk').onclick = closeModal;
+  }
+
   // ═════════════ 點位 CSV → 案件既有的底圖（D2C 增加點，或整組取代） ═════════════
 
   function attachBase(f) {
@@ -2738,11 +2812,11 @@
     var h = [];
     h.push('<div class="bmgrid" style="grid-template-columns:110px 1fr">');
     h.push('<label>案件</label><div><b>' + esc(p.job || '（未知）') + '</b>' + (Core.SECTION_NAMES[Core.sectionCode(p.job)] ? ' ' + esc(Core.SECTION_NAMES[Core.sectionCode(p.job)]) : '') + '（' + (p.jobDatum === 'TWD67' ? '67 段' : '97 段') + '）</div>');
-    h.push('<label>坐標</label><div><span class="seg bmdat" style="display:inline-flex">' + [['auto', '自動（' + cvTxt[sg.convert] + '）'], ['none', '不換'], ['97to67', '97→67'], ['67to97', '67→97']].map(function (c) {
-      return '<button type="button" class="bsCv' + (o.convert === c[0] ? ' on' : '') + '" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</span>' +
+    h.push('<label>坐標</label><div><span class="bmdat"><span class="seg">' + [['auto', '自動（' + cvTxt[sg.convert] + '）'], ['none', '不換'], ['97to67', '97→67'], ['67to97', '67→97']].map(function (c) {
+      return '<button type="button" class="bsCv' + (o.convert === c[0] ? ' on' : '') + '" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</span></span>' +
       '<div class="muted" style="margin-top:4px">' + esc(sg.why || '') + (p.convert !== 'none' && !p.shift ? '（沒有共同點修正：近似公式，誤差約 1～2 m）' : '') + '</div></div>');
-    if (baseHasDx() && b.D2C) h.push('<label>寫法</label><div><span class="seg bmdat" style="display:inline-flex">' +
-      '<button type="button" class="bsMd' + (o.mode === 'merge' ? ' on' : '') + '" data-v="merge">加進既有底圖（建議）</button><button type="button" class="bsMd' + (o.mode === 'replace' ? ' on' : '') + '" data-v="replace">整組取代</button></span>' +
+    if (baseHasDx() && b.D2C) h.push('<label>寫法</label><div><span class="bmdat"><span class="seg">' +
+      '<button type="button" class="bsMd' + (o.mode === 'merge' ? ' on' : '') + '" data-v="merge">加進既有底圖（建議）</button><button type="button" class="bsMd' + (o.mode === 'replace' ? ' on' : '') + '" data-v="replace">整組取代</button></span></span>' +
       '<div class="muted" style="margin-top:4px">' + (o.mode === 'merge' ? '既有 ' + b.D2C.db.nrec + ' 個底圖點保留，新點加在後面；D2D、D2B 不動。' : '<span class="warnTxt">D2C、D2D、D2B 都換成新的（既有的底圖點、線、宗地會不見，有備份 .bak）。</span>') + '</div></div>');
     h.push('</div>');
     h.push('<table class="mgtable" style="margin-top:10px"><tr><th>項目</th><th>數量</th><th>說明</th></tr>' +
