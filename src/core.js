@@ -2423,6 +2423,85 @@
       perFile: [{ type: '底圖點', count: rows.length }], stats: { points: rows.length } };
   }
 
+  /**
+   * 底圖點要不要換坐標系統：看案件是不是 67 段（檔名段號），再用位置驗證——
+   * CSV 點離案件既有的點（D2C、D14）很遠，但照公式換過去就很近，才換。
+   * 回傳 { convert: 'none'|'97to67'|'67to97', why, dist: { asis, converted } }
+   */
+  function suggestBaseConvert(rows, refPts, jobDatum) {
+    // 三種假設（不換、97→67、67→97）各自換過去後，數有幾個點和案件既有的點（D14、D20、D2C）在 1 m 內＝共同點
+    var G = ptGrid(refPts, 5);
+    var hyp = { none: function (y, x) { return [y, x]; }, '97to67': twd97to67, '67to97': twd67to97 };
+    var res = {};
+    Object.keys(hyp).forEach(function (k) {
+      var pairs = [];
+      rows.forEach(function (r) { var q = hyp[k](r.y, r.x), m = ptNear(G, q[1], q[0], 1); if (m) pairs.push({ row: r, ref: m.q, dE: m.q.E - q[1], dN: m.q.N - q[0], d: m.d }); });
+      res[k] = pairs;
+    });
+    var order = ['none', '97to67', '67to97'].sort(function (a, b) { return res[b].length - res[a].length; });
+    var best = order[0], pairs = res[best];
+    if (!pairs.length) {
+      var dflt = jobDatum === 'TWD67' ? '97to67' : 'none';
+      return { convert: dflt, shift: null, pairs: [], why: refPts.length ? '找不到共同點，依段號判斷' + (dflt === 'none' ? '（97 段，不換）' : '（67 段，CSV 當 97 換成 67，近似公式，誤差約 1～2 m）') : '案件裡沒有既有的點可以比，依段號判斷' };
+    }
+    // 共同點的平均位移（同一點在 D14、D20、D2C 重複出現時只算一次），殘差都在 5 cm 內才用來修正
+    var byRow = {}; pairs.forEach(function (p) { var k = p.row.name + '|' + p.row.code; if (!byRow[k] || p.d < byRow[k].d) byRow[k] = p; });
+    var uniq = Object.keys(byRow).map(function (k) { return byRow[k]; });
+    var mE = uniq.reduce(function (a, p) { return a + p.dE; }, 0) / uniq.length, mN = uniq.reduce(function (a, p) { return a + p.dN; }, 0) / uniq.length;
+    var maxRes = Math.max.apply(null, uniq.map(function (p) { return Math.hypot(p.dE - mE, p.dN - mN); }));
+    var useShift = best !== 'none' && maxRes <= 0.05 && Math.hypot(mE, mN) > 0.005;
+    var label = { none: '不換', '97to67': '97→67', '67to97': '67→97' }[best];
+    return { convert: best, shift: useShift ? { dE: mE, dN: mN } : null, pairs: uniq, maxRes: maxRes,
+      why: (best === 'none' ? 'CSV 和案件在同一個坐標系統' : 'CSV 和案件坐標系統不同，' + label + ' 換算') + '（' + uniq.length + ' 個共同點：' + uniq.slice(0, 6).map(function (p) { return p.row.name + '↔' + (p.ref.k || ''); }).join('、') + '）' +
+        (useShift ? '；用共同點修正 ΔE ' + mE.toFixed(3) + '、ΔN ' + mN.toFixed(3) + ' m，修正後共同點差 ' + (maxRes * 100).toFixed(1) + ' cm 內' : '') };
+  }
+
+  /**
+   * 底圖點寫進案件既有的 D2C（或整組取代）。
+   * r：csvToBase 的結果；existing：{ d2c, d2d, d2b }（parseDbf，可缺）；
+   * opts：{ mode: 'merge'（預設）|'replace', convert: 'none'|'97to67'|'67to97', dupTol 0.01, now }
+   * merge：和既有 D2C 點 dupTol 內＝同一點不寫；點號撞到 → 改用目前最大號＋1（列出來）；D2D、D2B 不動。
+   * replace：三個檔都換成新的（D2D、D2B 是空的）。
+   */
+  function planBaseWrite(r, existing, opts) {
+    opts = opts || {};
+    var mode = opts.mode === 'replace' || !existing || !existing.d2c ? 'replace' : 'merge';
+    var tol = opts.dupTol == null ? 0.02 : opts.dupTol;
+    var cv = opts.convert === '97to67' ? twd97to67 : opts.convert === '67to97' ? twd67to97 : null;
+    var sh = cv && opts.shift ? opts.shift : { dE: 0, dN: 0 };
+    var rows = r.rows.map(function (x) { var q = cv ? cv(x.y, x.x) : [x.y, x.x]; return Object.assign({}, x, { y: q[0] + sh.dN, x: q[1] + sh.dE, y0: x.y, x0: x.x }); });
+    var out = { mode: mode, rows: [], skipped: [], renumbered: [], table: [] };
+    var old = mode === 'merge' ? existing.d2c.records.filter(function (q) { return !q.deleted; }).map(function (q) { return { n: parseInt(q.values.COT_NUMBER, 10), E: parseFloat(q.values.COT_X), N: parseFloat(q.values.COT_Y) }; }) : [];
+    var used = {}; old.forEach(function (p) { used[p.n] = 1; });
+    var G = ptGrid(old, 5);
+    var maxN = Math.max.apply(null, [0].concat(old.map(function (p) { return p.n; }), rows.map(function (x) { return x.num; })));
+    rows.forEach(function (x) {
+      var m = ptNear(G, x.x, x.y, tol);
+      var orig = x.name + (x.code != null ? '.' + pad(+x.code, 2) : '');
+      if (m) { out.skipped.push(x); out.table.push([orig, x.num, '', '不寫：既有底圖點 ' + m.q.n + ' 在 ' + (m.d * 100).toFixed(1) + ' cm 內（同一點）', x.y, x.x]); return; }
+      var num = x.num, note = '';
+      if (used[num]) { maxN += 1; note = '點號 ' + num + ' 既有底圖已用過，改成 ' + maxN; out.renumbered.push({ from: num, to: maxN, name: orig }); num = maxN; }
+      if (num > 99999) { out.table.push([orig, x.num, '', '不寫：點號超過 99999', x.y, x.x]); return; }
+      used[num] = 1;
+      out.rows.push(Object.assign({}, x, { num: num }));
+      out.table.push([orig, x.num, num, note + (cv ? (note ? '；' : '') + '坐標 ' + (opts.convert === '97to67' ? '97→67' : '67→97') + ' 換算' + (opts.shift ? '＋共同點修正' : '') : ''), x.y, x.x]);
+    });
+    var rec = function (x) {
+      return { COT_NUMBER: String(x.num), COT_REF: '0', COT_Y: x.y.toFixed(8), COT_X: x.x.toFixed(8), COT_MATTER: '0', COT_SOURCE: '0', COT_SURVEY: '0', COT_MSE: '0',
+        COT_REMARK: (x.name + (x.code != null ? '.' + pad(+x.code, 2) : '')).slice(0, 12), TAU_ID: '' };
+    };
+    var stamp = function (db) { var u = new Uint8Array(db.u8); var d = opts.now ? new Date(opts.now) : new Date(); u[1] = d.getFullYear() - 1900; u[2] = d.getMonth() + 1; u[3] = d.getDate(); return u; };
+    if (mode === 'merge') {
+      out.d2c = out.rows.length ? appendDbf(existing.d2c, out.rows.map(rec), opts.now) : null;
+    } else {
+      out.d2c = appendDbf(newDbf(D2C_FIELDS, true), out.rows.map(rec), opts.now);
+      out.d2d = stamp(newDbf(D2D_FIELDS, true)); out.d2b = stamp(newDbf(D2B_FIELDS, true));
+    }
+    out.tableCsv = '\uFEFF' + [['原點號.編碼', '整數點號', '寫入點號', '說明', 'Y', 'X']].concat(out.table.map(function (t) { return [t[0], t[1], t[2], t[3], t[4].toFixed(3), t[5].toFixed(3)]; }))
+      .map(function (t) { return t.map(function (v) { v = String(v); return /[",]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n') + '\r\n';
+    return out;
+  }
+
   /** 空的 dBASE（沿用另一個檔的欄位定義），主要檔缺 D29 等時用 */
   function emptyDbfLike(db) {
     var u8 = new Uint8Array(db.hlen + 1); u8.set(db.u8.subarray(0, db.hlen)); u8[4] = u8[5] = u8[6] = u8[7] = 0; u8[db.hlen] = 0x1A;
@@ -2589,6 +2668,8 @@
     SECTIONS_67: SECTIONS_67,
     planMerge: planMerge,
     csvToBase: csvToBase,
+    planBaseWrite: planBaseWrite,
+    suggestBaseConvert: suggestBaseConvert,
     planDxfMerge: planDxfMerge,
     dxfLayerDefault: dxfLayerDefault,
     parseDxf: parseDxf,

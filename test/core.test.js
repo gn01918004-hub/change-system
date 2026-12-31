@@ -723,3 +723,30 @@ test('點位 CSV → 圖解底圖檔：點號×100＋編碼、只寫點、欄位
   assert.deepStrictEqual(Core.csvToBase(csv, 'a.csv', { numbering: 'plain', outName: 'KC1101' }).rows.map((x) => x.num), [1, 19, 42, 43]);
   assert.strictEqual(Core.csvToBase('2000,2708209.313,216162.358,1,30', 'a.csv').report[0].level, 'error'); // 200030 超過 5 位數
 });
+
+test('點位 CSV → 案件既有底圖：自動判斷 97→67＋共同點修正、加進既有 D2C、同一點不寫、撞號改號', () => {
+  // 案件（67）：既有底圖 2 點（130 是別的點），D20 兩個控制點；CSV 是 97
+  const to67 = (N, E) => Core.twd97to67(N, E);
+  const pts97 = [[1, 2708209.313, 216162.358, 30], [2, 2708212.467, 216156.799, 30], [41, 2708183.929, 216119.119, 10], [42, 2708205.759, 216070.194, 1]];
+  const off = { dE: -0.3, dN: -0.065 }; // 公式的局部誤差
+  const at67 = (r) => { const q = to67(r[1], r[2]); return [q[0] + off.dN, q[1] + off.dE]; };
+  const q41 = at67(pts97[2]), q42 = at67(pts97[3]);
+  const d2c = mgDbf([['COT_NUMBER', 'N', 5], ['COT_REF', 'N', 2], ['COT_Y', 'N', 16, 8], ['COT_X', 'N', 15, 8], ['COT_MATTER', 'N', 1], ['COT_SOURCE', 'N', 1], ['COT_SURVEY', 'N', 2], ['COT_MSE', 'N', 2], ['COT_REMARK', 'C', 12], ['TAU_ID', 'N', 3]],
+    [{ COT_NUMBER: 130, COT_REF: 0, COT_Y: '2708500.00000000', COT_X: '215500.00000000' }, { COT_NUMBER: 118, COT_REF: 0, COT_Y: q41[0].toFixed(8), COT_X: (q41[1] + 0.005).toFixed(8) }]);
+  const d20 = mgDbf(MF20, [{ CTL_NAME: 'Q10', CTL_Y: q41[0].toFixed(3), CTL_X: q41[1].toFixed(3) }, { CTL_NAME: 'QW1', CTL_Y: q42[0].toFixed(3), CTL_X: q42[1].toFixed(3) }]);
+  const r = Core.csvToBase(pts97.map((p) => p[0] + ',' + p[1] + ',' + p[2] + ',5,' + p[3]).join('\n'), 'x.csv');
+  const ref = d20.records.map((q) => ({ k: q.values.CTL_NAME.trim(), E: +q.values.CTL_X, N: +q.values.CTL_Y }));
+  const sg = Core.suggestBaseConvert(r.rows, ref, 'TWD67');
+  assert.strictEqual(sg.convert, '97to67'); assert.ok(sg.shift && Math.abs(sg.shift.dE + 0.3) < 0.002 && Math.abs(sg.shift.dN + 0.065) < 0.002);
+  const w = Core.planBaseWrite(r, { d2c }, { convert: sg.convert, shift: sg.shift });
+  assert.strictEqual(w.mode, 'merge');
+  assert.deepStrictEqual(w.skipped.map((x) => x.name), ['41']); // 和既有 118 同一點
+  assert.deepStrictEqual(w.renumbered, [{ from: 130, to: 4202, name: '1.30' }]);
+  const n = Core.parseDbf(w.d2c);
+  assert.strictEqual(n.nrec, 5);
+  const p42 = n.records.find((q) => q.values.COT_REMARK.trim() === '42.01');
+  assert.ok(Math.hypot(+p42.values.COT_X - q42[1], +p42.values.COT_Y - q42[0]) < 0.002);
+  assert.ok(!w.d2d && !w.d2b); // 加進既有底圖時 D2D、D2B 不動
+  const rep = Core.planBaseWrite(r, { d2c }, { mode: 'replace', convert: sg.convert, shift: sg.shift });
+  assert.ok(rep.d2d && rep.d2b && Core.parseDbf(rep.d2c).nrec === 4);
+});

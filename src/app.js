@@ -122,8 +122,9 @@
       var path = x.path || f.webkitRelativePath || f.name;
       return f.arrayBuffer().then(function (b) {
         var ext = Core.extName(f.name);
-        var o = { name: f.name, path: path, text: ext === 'D14' || ext === 'D20' ? '' : decode(b) };
-        if (ext === 'D14' || ext === 'D20') o.bytes = new Uint8Array(b);
+        var bin = ['D14', 'D20', 'D2B', 'D2C', 'D2D'].indexOf(ext) >= 0;
+        var o = { name: f.name, path: path, text: bin ? '' : decode(b) };
+        if (bin) o.bytes = new Uint8Array(b);
         return o;
       });
     }));
@@ -141,6 +142,7 @@
   function openKind(kind) {
     state.kind = kind;
     if (kind !== 'merge') state.mg = null;
+    state.base = null; state.baseOpts = { convert: 'auto', mode: 'merge' }; state.baseDone = null;
     state.inputs = []; state.result = null; state.opts.outName = ''; state.decisions = {}; state.reviewFilter = null; state.lOff = {}; state.codes = {}; state.askAs = {}; state.coa = null; state.dbf = null; state.dbfEdits = {}; state.dbfDone = null; state.showOldFiles = false; state.fileRenames = {}; state.bm = null;
     $('home').classList.add('hidden'); $('work').classList.remove('hidden');
     renderWork();
@@ -199,6 +201,10 @@
         addChip(f.name, inputKey(f), function () { state.inputs.splice(i, 1); run(); });
       });
     }
+    if (state.kind === 'csv2base' && state.base) ['D2C', 'D2D', 'D2B', 'D14', 'D20'].forEach(function (e) {
+      var d = state.base[e]; if (!d) return;
+      addChip('🗄 ' + d.name + '（' + ({ D2C: '底圖點', D2D: '底圖線', D2B: '底圖宗地', D14: '參考點，比對坐標用', D20: '補點，比對坐標用' })[e] + ' ' + d.db.nrec + ' 筆）', '案件既有的檔', function () { delete state.base[e]; run(); });
+    });
     if (state.dbf) ['D14', 'D20'].forEach(function (e) {
       var d = state.dbf[e];
       if (!d) return;
@@ -255,9 +261,11 @@
       });
     } else if (state.kind === 'csv2base') {
       parts = state.inputs.map(function (inp) {
-        var x = Core.csvToBase(inp.text, inp.name, { outName: state.inputs.length === 1 ? (o.outName || undefined) : undefined });
+        var x = Core.csvToBase(inp.text, inp.name, { outName: state.inputs.length === 1 ? (o.outName || state.base && baseJobName() || undefined) : undefined });
         x.source = inp.name; x.key = inputKey(inp);
-        x.files = x.files.map(function (f) { return f.bin ? { name: f.name, content: new Blob([f.bin], { type: 'application/octet-stream' }), desc: f.desc, binary: true } : f; });
+        var bp = state.inputs.length === 1 ? baseWritePlan(x) : null;
+        if (bp) { x.basePlan = bp; x.files = bp.files; }
+        x.files = x.files.map(function (f) { return f.bin ? { name: f.name, content: new Blob([f.bin], { type: 'application/octet-stream' }), desc: f.desc, binary: true, bin: f.bin } : f; });
         return x;
       });
     } else if (state.kind === 'coa2csv') {
@@ -375,6 +383,7 @@
     renderReview(r);
     renderCoaPanel(r);
     renderDbfPanel(r);
+    renderBasePanel(r);
     renderBasemapPanel(r);
 
     // 副檔名選擇（重測資料匯出時顯示在存檔區最上面）
@@ -1773,6 +1782,7 @@
     var useCoa = g.coa2csv.length && (!g.l2csv.length || state.coaEnabled || state.kind === 'coa2csv');
     var ALL = ['l2csv', 'raw2mac', 'csv2cntmac'].concat(useCoa ? ['coa2csv'] : []);
     if (!useCoa) g.coa2csv = [];
+    if (state.kind === 'csv2base') { handleFolderBase(entries, folderName); return; }
     var kinds = state.kind === 'basemap' ? [] : state.kind ? [state.kind] : ALL;
     // 輸出航照圖頁面：直接用資料夾裡的 L 檔
     if (state.kind === 'basemap' && g.l2csv.length === 1) { loadGroups([g.l2csv[0]], 'basemap', null); return; }
@@ -1888,6 +1898,8 @@
   function mergeInputs(files) {
     files = files.filter(function (f) {
       var ext = Core.extName(f.name);
+      if (state.kind === 'csv2base' && ['D14', 'D20', 'D2B', 'D2C', 'D2D'].indexOf(ext) >= 0) { attachBase(f); return false; }
+      if (['D2B', 'D2C', 'D2D'].indexOf(ext) >= 0) return false;
       if ((ext === 'D14' || ext === 'D20') && DBF_KINDS[state.kind]) { attachDbf(f); return false; }
       if (ext === 'D14' || ext === 'D20') { if (ext === 'D14') stashBmD14(f); return false; }
       return true;
@@ -2672,6 +2684,143 @@
       makeBasemap(state.result, area.bbox, bmShift());
     };
     fit(); guide();
+  }
+
+  // ═════════════ 點位 CSV → 案件既有的底圖（D2C 增加點，或整組取代） ═════════════
+
+  function attachBase(f) {
+    var ext = Core.extName(f.name);
+    try {
+      var db = Core.parseDbf(f.bytes);
+      var need = { D2C: 'COT_NUMBER', D14: 'COT_NUMBER', D20: 'CTL_NAME', D2D: 'LIN_TOP', D2B: 'O_PARCEL' }[ext];
+      if (!db.fields.some(function (x) { return x.name === need; })) throw new Error('欄位不對，不是重測系統的 ' + ext);
+      state.base = state.base || {};
+      state.base[ext] = { name: f.name, path: f.path, bytes: f.bytes, db: db };
+      state.baseDone = null;
+    } catch (e) { toast('讀不懂 ' + f.name + '：' + e.message); }
+  }
+  /** 案件代號：用既有底圖檔的主檔名（例 KC0353） */
+  function baseJobName() {
+    var b = state.base; if (!b) return '';
+    var f = b.D2C || b.D2D || b.D2B || b.D14 || b.D20; return f ? f.name.replace(/\.[^.]*$/, '') : '';
+  }
+  function baseHasDx() { return !!(state.base && (state.base.D2C || state.base.D2D || state.base.D2B)); }
+  /** 依目前選項規劃：坐標要不要換、寫進既有 D2C 或整組取代 */
+  function baseWritePlan(x) {
+    var b = state.base || {}, o = state.baseOpts || { convert: 'auto', mode: 'merge' };
+    var refPts = [];
+    var push = function (d, k, kf, yf, xf) { if (d) d.db.records.forEach(function (q) { if (q.deleted) return; var E = parseFloat(q.values[xf]), N = parseFloat(q.values[yf]); if (E && N) refPts.push({ E: E, N: N, k: kf(q.values) }); }); };
+    push(b.D14, 'D14', function (v) { return (+v.COT_NUMBER) + '.' + String(+v.COT_REF).padStart(2, '0'); }, 'COT_Y', 'COT_X');
+    push(b.D20, 'D20', function (v) { return v.CTL_NAME.trim(); }, 'CTL_Y', 'CTL_X');
+    push(b.D2C, 'D2C', function (v) { return '底圖 ' + (+v.COT_NUMBER); }, 'COT_Y', 'COT_X');
+    if (!refPts.length && !baseHasDx()) return null;
+    var job = baseJobName(), jobDatum = Core.sectionDatum(Core.sectionCode(job));
+    var sg = Core.suggestBaseConvert(x.rows, refPts, jobDatum);
+    var convert = o.convert === 'auto' ? sg.convert : o.convert, shift = o.convert === 'auto' || o.convert === sg.convert ? sg.shift : null;
+    var mode = baseHasDx() && b.D2C ? o.mode : 'replace';
+    var w = Core.planBaseWrite(x, { d2c: b.D2C && b.D2C.db, d2d: b.D2D && b.D2D.db, d2b: b.D2B && b.D2B.db }, { mode: mode, convert: convert, shift: shift });
+    var name = state.opts.outName || job || x.files[0].name.replace(/\.[^.]*$/, '');
+    var files = [];
+    if (w.d2c) files.push({ name: (b.D2C && mode === 'merge' ? b.D2C.name : name + '.D2C'), bin: w.d2c, desc: mode === 'merge' ? '既有底圖 ' + b.D2C.db.nrec + ' 點＋新增 ' + w.rows.length + ' 點' : '底圖點 ' + w.rows.length + ' 點' });
+    if (w.d2d) files.push({ name: (b.D2D ? b.D2D.name : name + '.D2D'), bin: w.d2d, desc: '底圖線（空的）' });
+    if (w.d2b) files.push({ name: (b.D2B ? b.D2B.name : name + '.D2B'), bin: w.d2b, desc: '底圖宗地（空的）' });
+    files.push({ name: name + '_點號對照表.csv', content: w.tableCsv, desc: '原點號／編碼 → 寫入的底圖點號' });
+    return { w: w, sg: sg, convert: convert, shift: shift, mode: mode, files: files, job: job, jobDatum: jobDatum };
+  }
+
+  function renderBasePanel(r) {
+    var panel = $('basePanel');
+    var p = r.kind === 'csv2base' && r.parts.length === 1 ? r.parts[0].basePlan : null;
+    panel.classList.toggle('hidden', !p);
+    if (!p) return;
+    var o = state.baseOpts, w = p.w, b = state.base, sg = p.sg;
+    var cvTxt = { none: '不換', '97to67': '97 → 67', '67to97': '67 → 97' };
+    var h = [];
+    h.push('<div class="bmgrid" style="grid-template-columns:110px 1fr">');
+    h.push('<label>案件</label><div><b>' + esc(p.job || '（未知）') + '</b>' + (Core.SECTION_NAMES[Core.sectionCode(p.job)] ? ' ' + esc(Core.SECTION_NAMES[Core.sectionCode(p.job)]) : '') + '（' + (p.jobDatum === 'TWD67' ? '67 段' : '97 段') + '）</div>');
+    h.push('<label>坐標</label><div><span class="seg bmdat" style="display:inline-flex">' + [['auto', '自動（' + cvTxt[sg.convert] + '）'], ['none', '不換'], ['97to67', '97→67'], ['67to97', '67→97']].map(function (c) {
+      return '<button type="button" class="bsCv' + (o.convert === c[0] ? ' on' : '') + '" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</span>' +
+      '<div class="muted" style="margin-top:4px">' + esc(sg.why || '') + (p.convert !== 'none' && !p.shift ? '（沒有共同點修正：近似公式，誤差約 1～2 m）' : '') + '</div></div>');
+    if (baseHasDx() && b.D2C) h.push('<label>寫法</label><div><span class="seg bmdat" style="display:inline-flex">' +
+      '<button type="button" class="bsMd' + (o.mode === 'merge' ? ' on' : '') + '" data-v="merge">加進既有底圖（建議）</button><button type="button" class="bsMd' + (o.mode === 'replace' ? ' on' : '') + '" data-v="replace">整組取代</button></span>' +
+      '<div class="muted" style="margin-top:4px">' + (o.mode === 'merge' ? '既有 ' + b.D2C.db.nrec + ' 個底圖點保留，新點加在後面；D2D、D2B 不動。' : '<span class="warnTxt">D2C、D2D、D2B 都換成新的（既有的底圖點、線、宗地會不見，有備份 .bak）。</span>') + '</div></div>');
+    h.push('</div>');
+    h.push('<table class="mgtable" style="margin-top:10px"><tr><th>項目</th><th>數量</th><th>說明</th></tr>' +
+      '<tr><td>寫入的點</td><td class="n"><b>' + w.rows.length + '</b></td><td>' + (w.rows.length ? '點號 ' + Math.min.apply(null, w.rows.map(function (x) { return x.num; })) + '～' + Math.max.apply(null, w.rows.map(function (x) { return x.num; })) : '') + '</td></tr>' +
+      '<tr><td>和既有底圖同一點，不寫</td><td class="n">' + w.skipped.length + '</td><td>' + esc(w.skipped.map(function (x) { return x.name + (x.code != null ? '.' + String(x.code).padStart(2, '0') : ''); }).join('、')) + '</td></tr>' +
+      '<tr><td>點號撞到，改號</td><td class="n">' + w.renumbered.length + '</td><td>' + esc(w.renumbered.map(function (x) { return x.from + '→' + x.to; }).join('、')) + '</td></tr></table>');
+    if (state.baseDone) h.push('<div class="status ok" style="margin:10px 0"><div class="si">✓</div><div><div class="st">已寫入</div><div class="ss">' + esc(state.baseDone) + '</div></div></div>');
+    h.push('<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">' + (window.showDirectoryPicker ? '<button class="btn go" type="button" id="baseWrite"' + (state.baseDone || !p.files.some(function (f) { return f.bin; }) ? ' disabled' : '') + '>💾 直接寫入案件（先自動備份 .bak）</button>' : '') +
+      '<span class="muted" style="align-self:center">也可以用下面的「下載」，自己放進案件資料夾。寫入前請先關掉重測系統。</span></div>');
+    $('baseW').innerHTML = h.join('');
+    Array.prototype.forEach.call($('baseW').querySelectorAll('.bsCv'), function (x) { x.onclick = function () { state.baseOpts.convert = x.getAttribute('data-v'); state.baseDone = null; run(); }; });
+    Array.prototype.forEach.call($('baseW').querySelectorAll('.bsMd'), function (x) { x.onclick = function () { state.baseOpts.mode = x.getAttribute('data-v'); state.baseDone = null; run(); }; });
+    if ($('baseWrite')) $('baseWrite').onclick = function () { writeBaseToFolder(p); };
+  }
+
+  /** 寫回案件資料夾：確認檔案沒被改過 → 原檔另存 .bak → 寫新檔；對照表也存進去 */
+  function writeBaseToFolder(p) {
+    var b = state.base || {};
+    var jobs = p.files.filter(function (f) { return f.bin; }).map(function (f) { var ext = Core.extName(f.name); return { name: f.name, data: f.bin, src: b[ext] && b[ext].name === f.name ? b[ext] : null }; });
+    var tbl = p.files.filter(function (f) { return !f.bin; })[0];
+    toast('請選擇案件 ' + (p.job || '') + ' 的資料夾');
+    window.showDirectoryPicker({ mode: 'readwrite' }).then(function (dir) {
+      return Promise.all(jobs.map(function (j) {
+        return dir.getFileHandle(j.name, { create: !j.src }).then(function (h) {
+          j.handle = h;
+          return h.getFile().then(function (f) { return f.arrayBuffer(); }).then(function (buf) {
+            var cur = new Uint8Array(buf);
+            if (j.src && !(cur.length === j.src.bytes.length && cur.every(function (v, i) { return v === j.src.bytes[i]; }))) throw new Error('資料夾裡的 ' + j.name + ' 和剛剛放進來的不一樣（可能是別的資料夾，或檔案已經被改過）。請重新放入最新的檔案再寫入。');
+            j.orig = cur.length ? cur : null;
+          });
+        }, function () { throw new Error('這個資料夾裡找不到 ' + j.name + '，請選案件資料夾'); });
+      })).then(function () {
+        return jobs.reduce(function (pr, j) {
+          return pr.then(function () {
+            if (!j.orig) return null;
+            var bak = j.name + '.bak';
+            return dir.getFileHandle(bak).then(function () { bak = j.name + '.' + stampNow() + '.bak'; }, function () {})
+              .then(function () { return dir.getFileHandle(bak, { create: true }); })
+              .then(function (bh) { j.bak = bak; return bh.createWritable().then(function (w) { return w.write(j.orig).then(function () { return w.close(); }); }); });
+          }).then(function () { return j.handle.createWritable().then(function (w) { return w.write(j.data).then(function () { return w.close(); }); }); });
+        }, Promise.resolve());
+      }).then(function () {
+        if (!tbl) return null;
+        return dir.getFileHandle(tbl.name, { create: true }).then(function (h) { return h.createWritable().then(function (w) { return w.write(tbl.content).then(function () { return w.close(); }); }); });
+      }).then(function () {
+        state.baseDone = jobs.map(function (j) { return j.name + (j.bak ? '（原檔備份 ' + j.bak + '）' : '（新建）'); }).join('、') + (tbl ? '；對照表 ' + tbl.name + ' 也存進去了' : '');
+        // 寫入後既有的檔已經變了：更新記憶，避免重複寫入
+        jobs.forEach(function (j) { var ext = Core.extName(j.name); state.base[ext] = { name: j.name, bytes: j.data, db: Core.parseDbf(j.data) }; });
+        toast('✓ 已寫入案件底圖');
+        renderBasePanel(state.result);
+      });
+    }).catch(function (e) {
+      if (e && e.name === 'AbortError') return;
+      modal('<h3>❌ 沒有寫入</h3><p>' + esc(e.message || e) + '</p><div style="text-align:right"><button class="btn primary" id="bsErr">知道了</button></div>'); $('bsErr').onclick = closeModal;
+    });
+  }
+
+  /** 點位 CSV 頁面選資料夾：找 CSV，加上同資料夾的 D2B、D2C、D2D（和 D14、D20 比對坐標用） */
+  function handleFolderBase(entries, folderName) {
+    var depth = function (p) { return String(p).split('/').length; };
+    var minD = Math.min.apply(null, entries.map(function (x) { return depth(x.path); }).concat([99]));
+    var near = entries.filter(function (x) { return depth(x.path) <= minD + 1; });
+    var csvs = near.filter(function (x) { return /\.(csv|txt)$/i.test(x.file.name); });
+    var dbs = near.filter(function (x) { return ['D2B', 'D2C', 'D2D', 'D14', 'D20'].indexOf(Core.extName(x.file.name)) >= 0 && !/\.bak$/i.test(x.file.name); });
+    var go = function (csv) {
+      var dir = csv.path.replace(/[^/]*$/, '');
+      var pick = {};
+      dbs.forEach(function (x) { var e = Core.extName(x.file.name); if (!pick[e] || x.path.replace(/[^/]*$/, '') === dir) pick[e] = x; });
+      closeModal();
+      readFiles([csv].concat(Object.keys(pick).map(function (k) { return pick[k]; }))).then(function (inputs) { state.inputs = []; state.base = null; state.baseDone = null; mergeInputs(inputs); run(); });
+    };
+    if (!csvs.length) { toast('「' + folderName + '」裡沒有 .csv'); return; }
+    if (csvs.length === 1) { go(csvs[0]); return; }
+    modal('<h3>在「' + esc(folderName) + '」找到 ' + csvs.length + ' 個 CSV，要用哪一個？</h3><div class="muted">同資料夾的 D2B、D2C、D2D 會一起讀進來。</div>' +
+      csvs.map(function (c, i) { return '<button class="card fcard" type="button" data-ci="' + i + '" style="margin-top:8px"><span class="fbody"><span class="t">' + esc(c.file.name) + '</span><span class="d">' + esc(c.path) + '</span></span><span class="fgo">用這個 →</span></button>'; }).join('') +
+      '<div style="text-align:right;margin-top:12px"><button class="btn" id="bfCancel">取消</button></div>', true);
+    $('bfCancel').onclick = closeModal;
+    Array.prototype.forEach.call($('modalBox').querySelectorAll('[data-ci]'), function (b2) { b2.onclick = function () { go(csvs[+b2.getAttribute('data-ci')]); }; });
   }
 
   // ═════════════ 合併兩個重測檔（進階，使用者主動啟用） ═════════════

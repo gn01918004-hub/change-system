@@ -536,6 +536,11 @@ input.fnedit{font:700 17px Consolas,"Courier New",monospace;padding:3px 8px;bord
         <div id="review"></div>
       </div>
 
+      <div class="panel hidden" id="basePanel">
+        <h3>第 3 步：寫入案件底圖（D2C／D2D／D2B）</h3>
+        <div id="baseW"></div>
+      </div>
+
       <div class="panel hidden" id="dbfPanel">
         <h3 id="dbfTitle">第 3 步：寫入重測系統（D14 參考點／D20 補點）</h3>
         <div id="dbf"></div>
@@ -591,7 +596,7 @@ input.fnedit{font:700 17px Consolas,"Courier New",monospace;padding:3px 8px;bord
 <div class="toast hidden" id="toast"></div>
 
 <script>
-window.APP_INFO = {"name":"土地重測資料轉換系統","version":"3.9.0","date":"2026-12-31","repo":"gn01918004-hub/change-system","asset":"change-system.html","file":"dist/change-system.html","changelog":[{"version":"3.9.0","date":"2026-12-31","items":["新功能「點位 CSV → 圖解底圖檔」：把測量點寫成重測系統的 D2C／D2D／D2B 底圖檔，拿來套圖；檔案欄位和重測系統寫的一模一樣","點號改成整數：點號×100＋編碼（例 1 編碼 30 → 130、42 編碼 1 → 4201），附點號對照表；Y、X 順序自動判斷","只寫點：D2D（線）、D2B（宗地）是空的，線在重測系統裡自己連","檔名預設用 CSV 的檔名，結果頁上可以直接改成案件代號"]},{"version":"3.8.0","date":"2026-11-23","items":["「合併兩個重測檔」改名「合併到重測系統」，直接放在首頁「其他」，不用另外打開（選資料夾時一樣不會自動列出）","新增 DXF（CAD 圖）併進重測系統：自動判斷 Big5／UTF-8、找出點位記號（十字）與線；CAD 圖上和主要檔底圖不一樣的點寫成參考點 .97，兩端都寫入的線寫進 D29","DXF 可以勾選要用的圖層（摺線、圖框預設不勾），並顯示每個圖層有幾個不一樣的點；只看主要檔界線附近（預設 5 m）的點，旁邊別幅不會被寫進來","線的另一端在主要檔底圖上時，可選擇也寫入那一端，讓線連得起來","97、67、自由坐標的 DXF 一樣自動判斷並換算；主要檔沒有 D29 時會自動建立","預覽圖固定大小，點位集中在細長範圍時也看得清楚"]},{"version":"3.7.0","date":"2026-11-23","items":["新功能（進階，要自己打開）：「合併兩個重測檔」。首頁「其他」下方按「⚙ 進階功能」勾選後才會出現，選資料夾時不會自動列出","把另一份重測資料的參考點、套合點、補點、連線併進主要檔：參考點 10 cm 內重複不寫，其餘從主要檔參考點最大號＋1 起編（同一原整數對同一新整數，編碼不變）；落在來源底圖上的 00 界址點當套合點，寫成參考點 .96；補點同名且 6 cm 內是同一點不寫，不同點改名 QTS；連線兩端都有寫入才連，點號換成新的","自動判斷兩份資料的坐標系統與底圖關係：同是 97（或 67）照原坐標寫入；一份 67、一份 97 用公式換算；自由坐標用兩張底圖的旋轉、平移換算","寫入前顯示預覽圖、各項數量、點號有兩種讀法的連線；寫入時原檔先備份 .bak，對照表一起存"]},{"version":"3.6.0","date":"2026-11-20","items":["改用 GitHub Releases 發布：檔名固定為 change-system.html（不含版本號），版本號只寫在 Release 標題和程式內","固定下載網址：https://github.com/gn01918004-hub/change-system/releases/latest/download/change-system.html，永遠是最新版","新版本提醒改看 GitHub Releases 的最新版；按「⬇ 下載新版」會直接從 Release 下載","注意：檔名改了，第一次打開新檔時「📁 存檔資料夾」要重新選一次（每個檔案各自記住）"]},{"version":"3.5.0","date":"2026-11-13","items":["放大檢查視窗多一條「🕰 各年度航照」時間軸：拖拉（或按 ← →、點年份）就換成那一年的航照，點位不動，可以看出這裡怎麼變化","切換時先用低解析度秒開，停在某一年約 1 秒再自動換成清楚的版本","看到合適的那張，按「用這一年輸出」就直接輸出那一年的 JPG + JGW（67 段一樣輸出 67 坐標）","用詞修正：年份是國土測繪中心的「圖層年份」，實際拍攝年份請看影像上的浮水印"]},{"version":"3.4.0","date":"2026-11-13","items":["輸出航照圖預設改成抓「最新」的正射影像（國土測繪中心通用版，約 0.14 m），畫面會顯示這裡最新是哪一年拍的；每次都從最新開始，不會沿用上次選的圖源","新增「指定年份」：列出 92～94 年、103～114 年的正射影像，同一張航照的年份會併在一起（例「111 年（111～113 年圖層都是這張）」），不用一年一年試","原本的「通用_3826（TWD97 原生，0.26 m）」保留為選項；它的拍攝年份可能比最新舊"]},{"version":"3.3.0","date":"2026-11-10","items":["輸出航照圖會自己判斷 67 段／97 段：看檔名的段號（例 KC0367 社柑段），67 段清單和「地籍共作平台」相同（0346～0353、0357～0365、0367、0370、0375～0380）","67 段自動把航照換算成 TWD67 坐標輸出（JPG + JGW 都是 67，檔名加 _TWD67），可以直接和該段資料疊圖；67→97 用近似公式（誤差約 1～2 m），剩下的偏差用套合點校正","也可以手動指定 TWD97／TWD67；畫面會顯示段名"]},{"version":"3.2.0","date":"2026-11-10","items":["拖進來（或點一下選）的是「檔案」時，也會自動存回檔案所在的資料夾：系統會記住用過的資料夾，檔案在這些資料夾（含子資料夾）裡就自動切換","檔案來自沒用過的位置時，存檔區會出現一鍵按鈕「📁 存到「檔名」所在的資料夾」，選資料夾視窗會直接停在那個位置，按「選取資料夾」就好","「存檔位置」視窗列出用過的資料夾，點一下就切換","選資料夾後的選單改成和首頁一樣的卡片：每張寫清楚做什麼、找到哪些檔案，點一下就開始；同類有多個時可以勾選要哪幾個"]},{"version":"3.1.1","date":"2026-11-10","items":["選資料夾或把資料夾拖進來時，存檔位置自動換成那個資料夾（所有功能一樣），不再一直沿用上次存的資料夾","輸出航照圖的下載按鈕下方也會顯示「📁 存到：…」，可以確認或更改"]},{"version":"3.1.0","date":"2026-11-10","items":["「輸出航照圖」獨立成一個功能：首頁多一個「其他」分類；選資料夾讀到 L02／L14／L20 時，清單下方也多一個「其他：輸出航照圖」","航照圖會以案件點位為中心：離其他點很遠的零星點（例如單獨一點的補點）自動排除，不再把圖拉偏；也可以勾「全部算進去」。可設最小範圍（預設 200 m）","自選套合點：先輸出一次，按「🎯 選套合點」→ 點實測點（本次點位或 D14 參考點）→ 再點航照上它真正的位置；滾輪放大、拖曳移動，選完即時預覽校正後的樣子，按「套用並重新輸出」","D14 航照判讀點的編碼可以自己設（預設 87，不用就清空）","重測資料、複丈輸入檔的結果頁有「輸出航照圖 →」捷徑"]},{"version":"3.0.0","date":"2026-11-10","items":["新功能「🛰 航照底圖」：依本次作業的點位範圍，自動到國土測繪中心（NLSC）抓正射影像，存成 JPG + JGW（TWD97 坐標，CAD／GIS 直接疊圖）","圖源可選「正射影像圖(通用)_3826」（/97/ 服務，TWD97 原生 0.26 m）或「正射影像圖(通用)」（較新、約 0.14 m，自動轉投影到 TWD97）","偏差校正：自動讀 D14 裡編碼 87 的航照判讀點，配對 10 m 內最近的實測參考點算出平均位移（例：100.87↔5.30、101.87↔6.30 約 3.5 m），可逐組取消；也可手動輸入 N／E 位移（會記住）","「放大檢查」：在航照上疊出本次點位、實測點與 87 點，確認地物有對齊","範圍太大時自動降低解析度；網路連不上會跳出原因"]},{"version":"2.9.0","date":"2026-11-05","items":["存進資料夾後會重新讀一次檔案確認真的存好，檔案下方顯示「✓ 已存好：資料夾裡的檔名（大小）」","存檔失敗會跳出提示窗，用白話說明原因（找不到資料夾、要再按一次允許、檔案被 Excel 開著、磁碟空間不足…），並可以「再試一次」「改存到瀏覽器的下載」「重新選資料夾」","修正：存不進資料夾時以前會悄悄改用瀏覽器下載，有時被瀏覽器擋掉而變成沒有檔案；現在一定會讓你知道","全部下載改成一個接一個存，最後統一回報成功與失敗"]},{"version":"2.8.0","date":"2026-11-05","items":["用「選擇整個資料夾」或把資料夾拖進來時，如果資料夾裡就有這份系統，會自動設成存檔位置，之後按下載直接存進去","選到別的資料夾時，下載按鈕旁會多一個「存到剛剛選的資料夾」，按一下就切換","Chrome / Edge 的「選擇整個資料夾」改用新的資料夾選擇方式（讀檔和存檔權限一次取得）"]},{"version":"2.7.0","date":"2026-11-04","items":["存檔區的檔名可以直接點來改（沒打副檔名會自動補上），下載時用新檔名","「選擇存檔資料夾」按鈕移到下載按鈕旁邊（重測系統寫入區也有），選好後顯示「📁 存到：資料夾名稱」"]},{"version":"2.6.0","date":"2026-11-04","items":["輸出排序一律：界址點／參考點 → 補點 → 控制點（重測資料匯出、複丈輸入檔、GPS 的 CNT 都一樣）；複丈輸入檔的排序選項拿掉","新增「存檔位置」（右上角）：選一次資料夾（建議選系統所在的資料夾），之後按下載都直接存進去；每份複製到不同位置的系統各自記住自己的資料夾，同名檔案自動加 (1)、(2) 不會蓋掉","手機等窄螢幕時標題列自動換行"]},{"version":"2.5.0","date":"2026-11-03","items":["Y、X 判斷改用位數：Y 整數部分一定 7 位、X 一定 6 位；L 檔與 GPS CSV 都用這個規則判斷順序，GPS 點位數不對時會標出來提醒","「複丈輸入檔 → 全站儀 / GPS 控制器」移到首頁「匯出」區，成為正式的卡片","選資料夾時自動略過系統預設檔 KC0000.L02，除非路徑裡有名為 KC0000 的資料夾"]},{"version":"2.4.0","date":"2026-11-03","items":["全站儀 MAC 預設改成 Excel 版格式，和 Excel 轉檔工具存出來的逐字相同（Tab 分隔、去尾 0、數字點號後加空白、Q 點照原名）；進階設定可改回空白分隔","寫入 D14：新的參考點點號只要和 D14 裡任何參考點（X.XX，不含計算的 X.00）重複，就改成參考點最大號＋1；改號也會套用到 MAC／CNT（例如 1～14 → 26～39）","同點號或同補點名稱、坐標相差 6 cm 內：視為重測，預設不寫入並列出差值；打勾可改寫成新的參考點（X.XX，補點預設編碼 11）","全站儀照準 D14／D20 裡已有的點，也會列出差值（用 6 cm 規則判斷）"]},{"version":"2.3.0","date":"2026-11-03","items":["GPS CSV 改成只輸出 CNT（點號.編碼,Y,X），重測系統直接讀入就好；舊的虛擬測站 CNT＋MAC 收起來，需要時按「展開」","CNT 不能有 Q 點：編碼寫 Q 的點用原點號＋.11（13,…,q11 → 13.11），Q 開頭的補點自動編成這批最大點號＋1 的參考點（QGGC32 → 42.11），都列在編碼對照表；直接寫入 D20 時仍用補點原名稱"]},{"version":"2.2.0","date":"2026-11-03","items":["有放 D14、D20 時，「直接寫入重測系統」成為第 3 步主力；舊的 CNT＋MAC 檔收起來（照原本規則、不含 Q 補點），需要時按「展開」","沒有放 D14、D20 時跟以前一樣只做 CNT＋MAC","「接下來這樣做」改成寫入的步驟（先關重測系統 → 寫入 → 檢查，可用 .bak 還原）"]},{"version":"2.1.2","date":"2026-11-03","items":["修正：CNT＋MAC 照原本的規則，不能有 Q 點——編碼寫 Q 的點用原點號＋.11（13,…,q11 → 13.11），Q 開頭的補點（QGGC32）不放進 MAC 並提醒；補點規則只用在「直接寫入 D20」","編碼對照表分成「MAC 點號」和「補點名稱（D20）」兩欄"]},{"version":"2.1.1","date":"2026-11-03","items":["修正補點名稱：數字點號的編碼寫 Q 開頭時，編碼本身就是補點名稱（13,…,q11 → 補點 Q11）；編碼只有字母時才接上點號（12,…,QW → QW12）"]},{"version":"2.1.0","date":"2026-11-03","items":["GPS CSV 補點判斷：點名 Q 開頭且有高程（例如 QGGC32）是補點，寫入時進 D20；Q 開頭但沒有高程（例如 QW1）是系統原有點，照舊剔除","數字點號、編碼寫 Q 開頭時（例如 12,…,QW），把編碼移到點號上（QW12）當補點，並列入編碼對照表","修正：高程欄寫成「0」（不是 0.000）時認不出高程欄，導致現場核對點被當成要問編碼的點"]},{"version":"2.0.0","date":"2026-11-03","items":["新增「直接寫入重測系統檔」：GPS 的 CSV 或全站儀 RAW 和重測系統的 .D14、.D20 一起放進來（或選整個資料夾）就會出現，不用再經過 cnt / mac","點名 Q 開頭的寫進 .D20（補點）；數字點號帶編碼寫進 .D14（參考點，COT_SOURCE 寫 2＝計算求得）","點號（點號＋編碼）或補點名稱已存在時自動改號（該編碼最大號＋1、Q 名稱尾數＋1），寫入前可在表格修改，並可下載寫入對照表","全站儀 RAW 會用 D14、D20 裡的已知坐標（加上 RAW 的 UP 紀錄）算出新點坐標；照準已知點的檢核觀測不會重複寫入","可直接寫回原檔（寫入前自動把原檔備份成 .bak，並確認資料夾裡的檔案沒被改過），或下載新的 D14、D20"]},{"version":"1.9.0","date":"2026-11-03","items":["新增輸出格式 SOKKIA .sdr 與 TOPCON .txt，和舊程式「複丈輸入檔2SOKKIA」轉出的檔案逐字相同（檔名也一樣，例如 KC11171_2_3.sdr）；重測資料（L 檔）也能用","複丈輸入檔：控制點改為「每筆地號取最近的點」（預設 2 點，一組測站＋後視，可改），取代原本的包圍矩形","複丈輸入檔：可手動加減控制點（輸入 BKC001 BKC161~BKC170，或在清單搜尋勾選），滑鼠移到點名上可看為什麼被選"]},{"version":"1.8.0","date":"2026-11-03","items":["新增「複丈輸入檔 → 全站儀 / GPS 控制器」：讀同名的 .COA（界址點）、.CTL（控制點）、.BNP、.PAR，輸出和重測資料相同格式的 .csv / .txt（取代「複丈輸入檔2SOKKIA」）","預設全部轉出；可指定地號（直接輸入「12 15-1 20~25」或在清單勾選），控制點可選全部、地號周圍 N 公尺（預設 200）或不要，排序可選控制點或界址點在前","資料夾裡沒有 L02/L14/L20 時自動列出複丈輸入檔；首頁右下角也有按鈕可以手動啟用"]},{"version":"1.7.0","date":"2026-11-03","items":["重測資料匯出可選坐標順序「Y , X」（預設）或「X , Y」，會記住你的選擇；存檔區直接顯示第一點當例子","自動判斷 Y、X：依數值判斷（台灣 27… 開頭是 Y、21… 開頭是 X），原檔就算 X 在前或混在一起也會自動排對，並提醒調整了幾點","看不出 Y、X 的坐標（例如假設坐標）會照原順序並提醒確認"]},{"version":"1.6.0","date":"2026-11-03","items":["GPS：編碼不是 00～99（例如 be73、q11）自動改成 11（可在進階設定改號碼），並產生「編碼對照表」，可用 Excel 開啟或列印","GPS：沒有編碼但有高程的點（可能是現場收的點）會詢問要編成幾號（00～99），回答前不會給下載；也可以選「這些點不轉換」或在表格個別改編碼","點位檢查表新增「寫入編碼」欄，可個別修改每一點的編碼"]},{"version":"1.5.0","date":"2026-11-03","items":["選資料夾時可勾選要匯入哪幾種重測資料（控制點 L02、界址點/參考點 L14、補點 L20），預設全選；只有一個案件也會讓你選","轉換畫面也可以隨時勾選要匯出哪幾種資料","GPS CSV 自動判斷 N、E 欄位順序：若控制器輸出成「點名,E,N」會自動對調並提醒（進階設定可強制指定）"]},{"version":"1.4.1","date":"2026-11-03","items":["瀏覽器分頁加上系統小圖示，開很多分頁時容易找到"]},{"version":"1.4.0","date":"2026-11-03","items":["簡化：「重測資料 → 全站儀」與「→ GPS 控制器」合併成一個功能。兩種儀器的格式完全相同（點號,Y,X），一個案件只輸出一個檔，不再需要選儀器","點位順序統一為控制點 → 界址點/參考點 → 補點","副檔名 .csv / .txt 選擇保留（預設 .csv）"]},{"version":"1.3.0","date":"2026-11-02","items":["重測資料匯出可選副檔名 .csv 或 .txt（預設 .csv，會記住選擇）","加入版本號與更新歷程（按右上角版本號查看）","開啟時自動檢查 GitHub 上有沒有新版本，有的話在畫面上方提醒並可直接下載"]},{"version":"1.2.1","date":"2026-11-02","items":["修正：直接雙擊開啟網頁時，拖入資料夾會讀到 0 個檔案；被瀏覽器擋住時會說明原因並提供一鍵選資料夾"]},{"version":"1.2.0","date":"2026-11-02","items":["重測資料匯出新增「兩種都要」，同時輸出全站儀與 GPS 控制器用的檔案","檔案或資料夾可以拖到視窗任何地方"]},{"version":"1.1.0","date":"2026-11-02","items":["新增點位縮圖，點一下放大，GPS 可在圖上點選轉換或剔除","GPS 控制器原始 CSV 自動整理：去掉高程欄，剔除現場核對點、雜點、離群點、重複點，可逐點勾選","選擇資料夾自動尋找檔案；同案件的 L02、L14、L20 合併成一個檔，多個案件可勾選","全站儀 RAW 用已知坐標推算點位，並檢核後視距離"]},{"version":"1.0.0","date":"2026-11-02","items":["整合五個舊工具：RawToMAC.jar、NIKON 轉 MAC.xls、CSV TO 重測 CT02.xls、TrimblePointInput.jar、重測轉 CSV TS01.xls","Nikon RAW → MAC：修正舊版後視歸零無效、把時間當編碼、60 秒不進位等錯誤","GPS CSV → CNT + MAC：修正正北/正南方向錯誤，加入反算檢核","L02/L14/L20 → 全站儀 / GPS CSV：每行多點都能讀（舊 TS01 每行只讀第一點）"]}]};
+window.APP_INFO = {"name":"土地重測資料轉換系統","version":"3.10.0","date":"2026-12-31","repo":"gn01918004-hub/change-system","asset":"change-system.html","file":"dist/change-system.html","changelog":[{"version":"3.10.0","date":"2026-12-31","items":["點位 CSV → 圖解底圖檔：和案件的 D2B、D2C、D2D 一起放進來（或選案件資料夾）時，可以直接寫進案件，寫入前自動備份 .bak","預設「加進既有底圖」：既有底圖點保留，新點加在後面；和既有點 2 cm 內是同一點不寫，點號撞到改用最大號＋1；D2D、D2B 不動。也可以選「整組取代」","自動判斷坐標系統：用案件的 D14、D20、D2C 找共同點（例如測站、控制點），97 段／67 段不同時自動換算，並用共同點修正公式誤差（KC0353 實測修正後差 1.4 cm 內）","附點號對照表（原點號.編碼 → 寫入點號、換算說明）"]},{"version":"3.9.0","date":"2026-12-31","items":["新功能「點位 CSV → 圖解底圖檔」：把測量點寫成重測系統的 D2C／D2D／D2B 底圖檔，拿來套圖；檔案欄位和重測系統寫的一模一樣","點號改成整數：點號×100＋編碼（例 1 編碼 30 → 130、42 編碼 1 → 4201），附點號對照表；Y、X 順序自動判斷","只寫點：D2D（線）、D2B（宗地）是空的，線在重測系統裡自己連","檔名預設用 CSV 的檔名，結果頁上可以直接改成案件代號"]},{"version":"3.8.0","date":"2026-11-23","items":["「合併兩個重測檔」改名「合併到重測系統」，直接放在首頁「其他」，不用另外打開（選資料夾時一樣不會自動列出）","新增 DXF（CAD 圖）併進重測系統：自動判斷 Big5／UTF-8、找出點位記號（十字）與線；CAD 圖上和主要檔底圖不一樣的點寫成參考點 .97，兩端都寫入的線寫進 D29","DXF 可以勾選要用的圖層（摺線、圖框預設不勾），並顯示每個圖層有幾個不一樣的點；只看主要檔界線附近（預設 5 m）的點，旁邊別幅不會被寫進來","線的另一端在主要檔底圖上時，可選擇也寫入那一端，讓線連得起來","97、67、自由坐標的 DXF 一樣自動判斷並換算；主要檔沒有 D29 時會自動建立","預覽圖固定大小，點位集中在細長範圍時也看得清楚"]},{"version":"3.7.0","date":"2026-11-23","items":["新功能（進階，要自己打開）：「合併兩個重測檔」。首頁「其他」下方按「⚙ 進階功能」勾選後才會出現，選資料夾時不會自動列出","把另一份重測資料的參考點、套合點、補點、連線併進主要檔：參考點 10 cm 內重複不寫，其餘從主要檔參考點最大號＋1 起編（同一原整數對同一新整數，編碼不變）；落在來源底圖上的 00 界址點當套合點，寫成參考點 .96；補點同名且 6 cm 內是同一點不寫，不同點改名 QTS；連線兩端都有寫入才連，點號換成新的","自動判斷兩份資料的坐標系統與底圖關係：同是 97（或 67）照原坐標寫入；一份 67、一份 97 用公式換算；自由坐標用兩張底圖的旋轉、平移換算","寫入前顯示預覽圖、各項數量、點號有兩種讀法的連線；寫入時原檔先備份 .bak，對照表一起存"]},{"version":"3.6.0","date":"2026-11-20","items":["改用 GitHub Releases 發布：檔名固定為 change-system.html（不含版本號），版本號只寫在 Release 標題和程式內","固定下載網址：https://github.com/gn01918004-hub/change-system/releases/latest/download/change-system.html，永遠是最新版","新版本提醒改看 GitHub Releases 的最新版；按「⬇ 下載新版」會直接從 Release 下載","注意：檔名改了，第一次打開新檔時「📁 存檔資料夾」要重新選一次（每個檔案各自記住）"]},{"version":"3.5.0","date":"2026-11-13","items":["放大檢查視窗多一條「🕰 各年度航照」時間軸：拖拉（或按 ← →、點年份）就換成那一年的航照，點位不動，可以看出這裡怎麼變化","切換時先用低解析度秒開，停在某一年約 1 秒再自動換成清楚的版本","看到合適的那張，按「用這一年輸出」就直接輸出那一年的 JPG + JGW（67 段一樣輸出 67 坐標）","用詞修正：年份是國土測繪中心的「圖層年份」，實際拍攝年份請看影像上的浮水印"]},{"version":"3.4.0","date":"2026-11-13","items":["輸出航照圖預設改成抓「最新」的正射影像（國土測繪中心通用版，約 0.14 m），畫面會顯示這裡最新是哪一年拍的；每次都從最新開始，不會沿用上次選的圖源","新增「指定年份」：列出 92～94 年、103～114 年的正射影像，同一張航照的年份會併在一起（例「111 年（111～113 年圖層都是這張）」），不用一年一年試","原本的「通用_3826（TWD97 原生，0.26 m）」保留為選項；它的拍攝年份可能比最新舊"]},{"version":"3.3.0","date":"2026-11-10","items":["輸出航照圖會自己判斷 67 段／97 段：看檔名的段號（例 KC0367 社柑段），67 段清單和「地籍共作平台」相同（0346～0353、0357～0365、0367、0370、0375～0380）","67 段自動把航照換算成 TWD67 坐標輸出（JPG + JGW 都是 67，檔名加 _TWD67），可以直接和該段資料疊圖；67→97 用近似公式（誤差約 1～2 m），剩下的偏差用套合點校正","也可以手動指定 TWD97／TWD67；畫面會顯示段名"]},{"version":"3.2.0","date":"2026-11-10","items":["拖進來（或點一下選）的是「檔案」時，也會自動存回檔案所在的資料夾：系統會記住用過的資料夾，檔案在這些資料夾（含子資料夾）裡就自動切換","檔案來自沒用過的位置時，存檔區會出現一鍵按鈕「📁 存到「檔名」所在的資料夾」，選資料夾視窗會直接停在那個位置，按「選取資料夾」就好","「存檔位置」視窗列出用過的資料夾，點一下就切換","選資料夾後的選單改成和首頁一樣的卡片：每張寫清楚做什麼、找到哪些檔案，點一下就開始；同類有多個時可以勾選要哪幾個"]},{"version":"3.1.1","date":"2026-11-10","items":["選資料夾或把資料夾拖進來時，存檔位置自動換成那個資料夾（所有功能一樣），不再一直沿用上次存的資料夾","輸出航照圖的下載按鈕下方也會顯示「📁 存到：…」，可以確認或更改"]},{"version":"3.1.0","date":"2026-11-10","items":["「輸出航照圖」獨立成一個功能：首頁多一個「其他」分類；選資料夾讀到 L02／L14／L20 時，清單下方也多一個「其他：輸出航照圖」","航照圖會以案件點位為中心：離其他點很遠的零星點（例如單獨一點的補點）自動排除，不再把圖拉偏；也可以勾「全部算進去」。可設最小範圍（預設 200 m）","自選套合點：先輸出一次，按「🎯 選套合點」→ 點實測點（本次點位或 D14 參考點）→ 再點航照上它真正的位置；滾輪放大、拖曳移動，選完即時預覽校正後的樣子，按「套用並重新輸出」","D14 航照判讀點的編碼可以自己設（預設 87，不用就清空）","重測資料、複丈輸入檔的結果頁有「輸出航照圖 →」捷徑"]},{"version":"3.0.0","date":"2026-11-10","items":["新功能「🛰 航照底圖」：依本次作業的點位範圍，自動到國土測繪中心（NLSC）抓正射影像，存成 JPG + JGW（TWD97 坐標，CAD／GIS 直接疊圖）","圖源可選「正射影像圖(通用)_3826」（/97/ 服務，TWD97 原生 0.26 m）或「正射影像圖(通用)」（較新、約 0.14 m，自動轉投影到 TWD97）","偏差校正：自動讀 D14 裡編碼 87 的航照判讀點，配對 10 m 內最近的實測參考點算出平均位移（例：100.87↔5.30、101.87↔6.30 約 3.5 m），可逐組取消；也可手動輸入 N／E 位移（會記住）","「放大檢查」：在航照上疊出本次點位、實測點與 87 點，確認地物有對齊","範圍太大時自動降低解析度；網路連不上會跳出原因"]},{"version":"2.9.0","date":"2026-11-05","items":["存進資料夾後會重新讀一次檔案確認真的存好，檔案下方顯示「✓ 已存好：資料夾裡的檔名（大小）」","存檔失敗會跳出提示窗，用白話說明原因（找不到資料夾、要再按一次允許、檔案被 Excel 開著、磁碟空間不足…），並可以「再試一次」「改存到瀏覽器的下載」「重新選資料夾」","修正：存不進資料夾時以前會悄悄改用瀏覽器下載，有時被瀏覽器擋掉而變成沒有檔案；現在一定會讓你知道","全部下載改成一個接一個存，最後統一回報成功與失敗"]},{"version":"2.8.0","date":"2026-11-05","items":["用「選擇整個資料夾」或把資料夾拖進來時，如果資料夾裡就有這份系統，會自動設成存檔位置，之後按下載直接存進去","選到別的資料夾時，下載按鈕旁會多一個「存到剛剛選的資料夾」，按一下就切換","Chrome / Edge 的「選擇整個資料夾」改用新的資料夾選擇方式（讀檔和存檔權限一次取得）"]},{"version":"2.7.0","date":"2026-11-04","items":["存檔區的檔名可以直接點來改（沒打副檔名會自動補上），下載時用新檔名","「選擇存檔資料夾」按鈕移到下載按鈕旁邊（重測系統寫入區也有），選好後顯示「📁 存到：資料夾名稱」"]},{"version":"2.6.0","date":"2026-11-04","items":["輸出排序一律：界址點／參考點 → 補點 → 控制點（重測資料匯出、複丈輸入檔、GPS 的 CNT 都一樣）；複丈輸入檔的排序選項拿掉","新增「存檔位置」（右上角）：選一次資料夾（建議選系統所在的資料夾），之後按下載都直接存進去；每份複製到不同位置的系統各自記住自己的資料夾，同名檔案自動加 (1)、(2) 不會蓋掉","手機等窄螢幕時標題列自動換行"]},{"version":"2.5.0","date":"2026-11-03","items":["Y、X 判斷改用位數：Y 整數部分一定 7 位、X 一定 6 位；L 檔與 GPS CSV 都用這個規則判斷順序，GPS 點位數不對時會標出來提醒","「複丈輸入檔 → 全站儀 / GPS 控制器」移到首頁「匯出」區，成為正式的卡片","選資料夾時自動略過系統預設檔 KC0000.L02，除非路徑裡有名為 KC0000 的資料夾"]},{"version":"2.4.0","date":"2026-11-03","items":["全站儀 MAC 預設改成 Excel 版格式，和 Excel 轉檔工具存出來的逐字相同（Tab 分隔、去尾 0、數字點號後加空白、Q 點照原名）；進階設定可改回空白分隔","寫入 D14：新的參考點點號只要和 D14 裡任何參考點（X.XX，不含計算的 X.00）重複，就改成參考點最大號＋1；改號也會套用到 MAC／CNT（例如 1～14 → 26～39）","同點號或同補點名稱、坐標相差 6 cm 內：視為重測，預設不寫入並列出差值；打勾可改寫成新的參考點（X.XX，補點預設編碼 11）","全站儀照準 D14／D20 裡已有的點，也會列出差值（用 6 cm 規則判斷）"]},{"version":"2.3.0","date":"2026-11-03","items":["GPS CSV 改成只輸出 CNT（點號.編碼,Y,X），重測系統直接讀入就好；舊的虛擬測站 CNT＋MAC 收起來，需要時按「展開」","CNT 不能有 Q 點：編碼寫 Q 的點用原點號＋.11（13,…,q11 → 13.11），Q 開頭的補點自動編成這批最大點號＋1 的參考點（QGGC32 → 42.11），都列在編碼對照表；直接寫入 D20 時仍用補點原名稱"]},{"version":"2.2.0","date":"2026-11-03","items":["有放 D14、D20 時，「直接寫入重測系統」成為第 3 步主力；舊的 CNT＋MAC 檔收起來（照原本規則、不含 Q 補點），需要時按「展開」","沒有放 D14、D20 時跟以前一樣只做 CNT＋MAC","「接下來這樣做」改成寫入的步驟（先關重測系統 → 寫入 → 檢查，可用 .bak 還原）"]},{"version":"2.1.2","date":"2026-11-03","items":["修正：CNT＋MAC 照原本的規則，不能有 Q 點——編碼寫 Q 的點用原點號＋.11（13,…,q11 → 13.11），Q 開頭的補點（QGGC32）不放進 MAC 並提醒；補點規則只用在「直接寫入 D20」","編碼對照表分成「MAC 點號」和「補點名稱（D20）」兩欄"]},{"version":"2.1.1","date":"2026-11-03","items":["修正補點名稱：數字點號的編碼寫 Q 開頭時，編碼本身就是補點名稱（13,…,q11 → 補點 Q11）；編碼只有字母時才接上點號（12,…,QW → QW12）"]},{"version":"2.1.0","date":"2026-11-03","items":["GPS CSV 補點判斷：點名 Q 開頭且有高程（例如 QGGC32）是補點，寫入時進 D20；Q 開頭但沒有高程（例如 QW1）是系統原有點，照舊剔除","數字點號、編碼寫 Q 開頭時（例如 12,…,QW），把編碼移到點號上（QW12）當補點，並列入編碼對照表","修正：高程欄寫成「0」（不是 0.000）時認不出高程欄，導致現場核對點被當成要問編碼的點"]},{"version":"2.0.0","date":"2026-11-03","items":["新增「直接寫入重測系統檔」：GPS 的 CSV 或全站儀 RAW 和重測系統的 .D14、.D20 一起放進來（或選整個資料夾）就會出現，不用再經過 cnt / mac","點名 Q 開頭的寫進 .D20（補點）；數字點號帶編碼寫進 .D14（參考點，COT_SOURCE 寫 2＝計算求得）","點號（點號＋編碼）或補點名稱已存在時自動改號（該編碼最大號＋1、Q 名稱尾數＋1），寫入前可在表格修改，並可下載寫入對照表","全站儀 RAW 會用 D14、D20 裡的已知坐標（加上 RAW 的 UP 紀錄）算出新點坐標；照準已知點的檢核觀測不會重複寫入","可直接寫回原檔（寫入前自動把原檔備份成 .bak，並確認資料夾裡的檔案沒被改過），或下載新的 D14、D20"]},{"version":"1.9.0","date":"2026-11-03","items":["新增輸出格式 SOKKIA .sdr 與 TOPCON .txt，和舊程式「複丈輸入檔2SOKKIA」轉出的檔案逐字相同（檔名也一樣，例如 KC11171_2_3.sdr）；重測資料（L 檔）也能用","複丈輸入檔：控制點改為「每筆地號取最近的點」（預設 2 點，一組測站＋後視，可改），取代原本的包圍矩形","複丈輸入檔：可手動加減控制點（輸入 BKC001 BKC161~BKC170，或在清單搜尋勾選），滑鼠移到點名上可看為什麼被選"]},{"version":"1.8.0","date":"2026-11-03","items":["新增「複丈輸入檔 → 全站儀 / GPS 控制器」：讀同名的 .COA（界址點）、.CTL（控制點）、.BNP、.PAR，輸出和重測資料相同格式的 .csv / .txt（取代「複丈輸入檔2SOKKIA」）","預設全部轉出；可指定地號（直接輸入「12 15-1 20~25」或在清單勾選），控制點可選全部、地號周圍 N 公尺（預設 200）或不要，排序可選控制點或界址點在前","資料夾裡沒有 L02/L14/L20 時自動列出複丈輸入檔；首頁右下角也有按鈕可以手動啟用"]},{"version":"1.7.0","date":"2026-11-03","items":["重測資料匯出可選坐標順序「Y , X」（預設）或「X , Y」，會記住你的選擇；存檔區直接顯示第一點當例子","自動判斷 Y、X：依數值判斷（台灣 27… 開頭是 Y、21… 開頭是 X），原檔就算 X 在前或混在一起也會自動排對，並提醒調整了幾點","看不出 Y、X 的坐標（例如假設坐標）會照原順序並提醒確認"]},{"version":"1.6.0","date":"2026-11-03","items":["GPS：編碼不是 00～99（例如 be73、q11）自動改成 11（可在進階設定改號碼），並產生「編碼對照表」，可用 Excel 開啟或列印","GPS：沒有編碼但有高程的點（可能是現場收的點）會詢問要編成幾號（00～99），回答前不會給下載；也可以選「這些點不轉換」或在表格個別改編碼","點位檢查表新增「寫入編碼」欄，可個別修改每一點的編碼"]},{"version":"1.5.0","date":"2026-11-03","items":["選資料夾時可勾選要匯入哪幾種重測資料（控制點 L02、界址點/參考點 L14、補點 L20），預設全選；只有一個案件也會讓你選","轉換畫面也可以隨時勾選要匯出哪幾種資料","GPS CSV 自動判斷 N、E 欄位順序：若控制器輸出成「點名,E,N」會自動對調並提醒（進階設定可強制指定）"]},{"version":"1.4.1","date":"2026-11-03","items":["瀏覽器分頁加上系統小圖示，開很多分頁時容易找到"]},{"version":"1.4.0","date":"2026-11-03","items":["簡化：「重測資料 → 全站儀」與「→ GPS 控制器」合併成一個功能。兩種儀器的格式完全相同（點號,Y,X），一個案件只輸出一個檔，不再需要選儀器","點位順序統一為控制點 → 界址點/參考點 → 補點","副檔名 .csv / .txt 選擇保留（預設 .csv）"]},{"version":"1.3.0","date":"2026-11-02","items":["重測資料匯出可選副檔名 .csv 或 .txt（預設 .csv，會記住選擇）","加入版本號與更新歷程（按右上角版本號查看）","開啟時自動檢查 GitHub 上有沒有新版本，有的話在畫面上方提醒並可直接下載"]},{"version":"1.2.1","date":"2026-11-02","items":["修正：直接雙擊開啟網頁時，拖入資料夾會讀到 0 個檔案；被瀏覽器擋住時會說明原因並提供一鍵選資料夾"]},{"version":"1.2.0","date":"2026-11-02","items":["重測資料匯出新增「兩種都要」，同時輸出全站儀與 GPS 控制器用的檔案","檔案或資料夾可以拖到視窗任何地方"]},{"version":"1.1.0","date":"2026-11-02","items":["新增點位縮圖，點一下放大，GPS 可在圖上點選轉換或剔除","GPS 控制器原始 CSV 自動整理：去掉高程欄，剔除現場核對點、雜點、離群點、重複點，可逐點勾選","選擇資料夾自動尋找檔案；同案件的 L02、L14、L20 合併成一個檔，多個案件可勾選","全站儀 RAW 用已知坐標推算點位，並檢核後視距離"]},{"version":"1.0.0","date":"2026-11-02","items":["整合五個舊工具：RawToMAC.jar、NIKON 轉 MAC.xls、CSV TO 重測 CT02.xls、TrimblePointInput.jar、重測轉 CSV TS01.xls","Nikon RAW → MAC：修正舊版後視歸零無效、把時間當編碼、60 秒不進位等錯誤","GPS CSV → CNT + MAC：修正正北/正南方向錯誤，加入反算檢核","L02/L14/L20 → 全站儀 / GPS CSV：每行多點都能讀（舊 TS01 每行只讀第一點）"]}]};
 /*
  * 土地重測資料轉換系統 — 轉換核心
  *
@@ -3017,6 +3022,85 @@ window.APP_INFO = {"name":"土地重測資料轉換系統","version":"3.9.0","da
       perFile: [{ type: '底圖點', count: rows.length }], stats: { points: rows.length } };
   }
 
+  /**
+   * 底圖點要不要換坐標系統：看案件是不是 67 段（檔名段號），再用位置驗證——
+   * CSV 點離案件既有的點（D2C、D14）很遠，但照公式換過去就很近，才換。
+   * 回傳 { convert: 'none'|'97to67'|'67to97', why, dist: { asis, converted } }
+   */
+  function suggestBaseConvert(rows, refPts, jobDatum) {
+    // 三種假設（不換、97→67、67→97）各自換過去後，數有幾個點和案件既有的點（D14、D20、D2C）在 1 m 內＝共同點
+    var G = ptGrid(refPts, 5);
+    var hyp = { none: function (y, x) { return [y, x]; }, '97to67': twd97to67, '67to97': twd67to97 };
+    var res = {};
+    Object.keys(hyp).forEach(function (k) {
+      var pairs = [];
+      rows.forEach(function (r) { var q = hyp[k](r.y, r.x), m = ptNear(G, q[1], q[0], 1); if (m) pairs.push({ row: r, ref: m.q, dE: m.q.E - q[1], dN: m.q.N - q[0], d: m.d }); });
+      res[k] = pairs;
+    });
+    var order = ['none', '97to67', '67to97'].sort(function (a, b) { return res[b].length - res[a].length; });
+    var best = order[0], pairs = res[best];
+    if (!pairs.length) {
+      var dflt = jobDatum === 'TWD67' ? '97to67' : 'none';
+      return { convert: dflt, shift: null, pairs: [], why: refPts.length ? '找不到共同點，依段號判斷' + (dflt === 'none' ? '（97 段，不換）' : '（67 段，CSV 當 97 換成 67，近似公式，誤差約 1～2 m）') : '案件裡沒有既有的點可以比，依段號判斷' };
+    }
+    // 共同點的平均位移（同一點在 D14、D20、D2C 重複出現時只算一次），殘差都在 5 cm 內才用來修正
+    var byRow = {}; pairs.forEach(function (p) { var k = p.row.name + '|' + p.row.code; if (!byRow[k] || p.d < byRow[k].d) byRow[k] = p; });
+    var uniq = Object.keys(byRow).map(function (k) { return byRow[k]; });
+    var mE = uniq.reduce(function (a, p) { return a + p.dE; }, 0) / uniq.length, mN = uniq.reduce(function (a, p) { return a + p.dN; }, 0) / uniq.length;
+    var maxRes = Math.max.apply(null, uniq.map(function (p) { return Math.hypot(p.dE - mE, p.dN - mN); }));
+    var useShift = best !== 'none' && maxRes <= 0.05 && Math.hypot(mE, mN) > 0.005;
+    var label = { none: '不換', '97to67': '97→67', '67to97': '67→97' }[best];
+    return { convert: best, shift: useShift ? { dE: mE, dN: mN } : null, pairs: uniq, maxRes: maxRes,
+      why: (best === 'none' ? 'CSV 和案件在同一個坐標系統' : 'CSV 和案件坐標系統不同，' + label + ' 換算') + '（' + uniq.length + ' 個共同點：' + uniq.slice(0, 6).map(function (p) { return p.row.name + '↔' + (p.ref.k || ''); }).join('、') + '）' +
+        (useShift ? '；用共同點修正 ΔE ' + mE.toFixed(3) + '、ΔN ' + mN.toFixed(3) + ' m，修正後共同點差 ' + (maxRes * 100).toFixed(1) + ' cm 內' : '') };
+  }
+
+  /**
+   * 底圖點寫進案件既有的 D2C（或整組取代）。
+   * r：csvToBase 的結果；existing：{ d2c, d2d, d2b }（parseDbf，可缺）；
+   * opts：{ mode: 'merge'（預設）|'replace', convert: 'none'|'97to67'|'67to97', dupTol 0.01, now }
+   * merge：和既有 D2C 點 dupTol 內＝同一點不寫；點號撞到 → 改用目前最大號＋1（列出來）；D2D、D2B 不動。
+   * replace：三個檔都換成新的（D2D、D2B 是空的）。
+   */
+  function planBaseWrite(r, existing, opts) {
+    opts = opts || {};
+    var mode = opts.mode === 'replace' || !existing || !existing.d2c ? 'replace' : 'merge';
+    var tol = opts.dupTol == null ? 0.02 : opts.dupTol;
+    var cv = opts.convert === '97to67' ? twd97to67 : opts.convert === '67to97' ? twd67to97 : null;
+    var sh = cv && opts.shift ? opts.shift : { dE: 0, dN: 0 };
+    var rows = r.rows.map(function (x) { var q = cv ? cv(x.y, x.x) : [x.y, x.x]; return Object.assign({}, x, { y: q[0] + sh.dN, x: q[1] + sh.dE, y0: x.y, x0: x.x }); });
+    var out = { mode: mode, rows: [], skipped: [], renumbered: [], table: [] };
+    var old = mode === 'merge' ? existing.d2c.records.filter(function (q) { return !q.deleted; }).map(function (q) { return { n: parseInt(q.values.COT_NUMBER, 10), E: parseFloat(q.values.COT_X), N: parseFloat(q.values.COT_Y) }; }) : [];
+    var used = {}; old.forEach(function (p) { used[p.n] = 1; });
+    var G = ptGrid(old, 5);
+    var maxN = Math.max.apply(null, [0].concat(old.map(function (p) { return p.n; }), rows.map(function (x) { return x.num; })));
+    rows.forEach(function (x) {
+      var m = ptNear(G, x.x, x.y, tol);
+      var orig = x.name + (x.code != null ? '.' + pad(+x.code, 2) : '');
+      if (m) { out.skipped.push(x); out.table.push([orig, x.num, '', '不寫：既有底圖點 ' + m.q.n + ' 在 ' + (m.d * 100).toFixed(1) + ' cm 內（同一點）', x.y, x.x]); return; }
+      var num = x.num, note = '';
+      if (used[num]) { maxN += 1; note = '點號 ' + num + ' 既有底圖已用過，改成 ' + maxN; out.renumbered.push({ from: num, to: maxN, name: orig }); num = maxN; }
+      if (num > 99999) { out.table.push([orig, x.num, '', '不寫：點號超過 99999', x.y, x.x]); return; }
+      used[num] = 1;
+      out.rows.push(Object.assign({}, x, { num: num }));
+      out.table.push([orig, x.num, num, note + (cv ? (note ? '；' : '') + '坐標 ' + (opts.convert === '97to67' ? '97→67' : '67→97') + ' 換算' + (opts.shift ? '＋共同點修正' : '') : ''), x.y, x.x]);
+    });
+    var rec = function (x) {
+      return { COT_NUMBER: String(x.num), COT_REF: '0', COT_Y: x.y.toFixed(8), COT_X: x.x.toFixed(8), COT_MATTER: '0', COT_SOURCE: '0', COT_SURVEY: '0', COT_MSE: '0',
+        COT_REMARK: (x.name + (x.code != null ? '.' + pad(+x.code, 2) : '')).slice(0, 12), TAU_ID: '' };
+    };
+    var stamp = function (db) { var u = new Uint8Array(db.u8); var d = opts.now ? new Date(opts.now) : new Date(); u[1] = d.getFullYear() - 1900; u[2] = d.getMonth() + 1; u[3] = d.getDate(); return u; };
+    if (mode === 'merge') {
+      out.d2c = out.rows.length ? appendDbf(existing.d2c, out.rows.map(rec), opts.now) : null;
+    } else {
+      out.d2c = appendDbf(newDbf(D2C_FIELDS, true), out.rows.map(rec), opts.now);
+      out.d2d = stamp(newDbf(D2D_FIELDS, true)); out.d2b = stamp(newDbf(D2B_FIELDS, true));
+    }
+    out.tableCsv = '\uFEFF' + [['原點號.編碼', '整數點號', '寫入點號', '說明', 'Y', 'X']].concat(out.table.map(function (t) { return [t[0], t[1], t[2], t[3], t[4].toFixed(3), t[5].toFixed(3)]; }))
+      .map(function (t) { return t.map(function (v) { v = String(v); return /[",]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n') + '\r\n';
+    return out;
+  }
+
   /** 空的 dBASE（沿用另一個檔的欄位定義），主要檔缺 D29 等時用 */
   function emptyDbfLike(db) {
     var u8 = new Uint8Array(db.hlen + 1); u8.set(db.u8.subarray(0, db.hlen)); u8[4] = u8[5] = u8[6] = u8[7] = 0; u8[db.hlen] = 0x1A;
@@ -3183,6 +3267,8 @@ window.APP_INFO = {"name":"土地重測資料轉換系統","version":"3.9.0","da
     SECTIONS_67: SECTIONS_67,
     planMerge: planMerge,
     csvToBase: csvToBase,
+    planBaseWrite: planBaseWrite,
+    suggestBaseConvert: suggestBaseConvert,
     planDxfMerge: planDxfMerge,
     dxfLayerDefault: dxfLayerDefault,
     parseDxf: parseDxf,
@@ -3335,8 +3421,9 @@ window.APP_INFO = {"name":"土地重測資料轉換系統","version":"3.9.0","da
       var path = x.path || f.webkitRelativePath || f.name;
       return f.arrayBuffer().then(function (b) {
         var ext = Core.extName(f.name);
-        var o = { name: f.name, path: path, text: ext === 'D14' || ext === 'D20' ? '' : decode(b) };
-        if (ext === 'D14' || ext === 'D20') o.bytes = new Uint8Array(b);
+        var bin = ['D14', 'D20', 'D2B', 'D2C', 'D2D'].indexOf(ext) >= 0;
+        var o = { name: f.name, path: path, text: bin ? '' : decode(b) };
+        if (bin) o.bytes = new Uint8Array(b);
         return o;
       });
     }));
@@ -3354,6 +3441,7 @@ window.APP_INFO = {"name":"土地重測資料轉換系統","version":"3.9.0","da
   function openKind(kind) {
     state.kind = kind;
     if (kind !== 'merge') state.mg = null;
+    state.base = null; state.baseOpts = { convert: 'auto', mode: 'merge' }; state.baseDone = null;
     state.inputs = []; state.result = null; state.opts.outName = ''; state.decisions = {}; state.reviewFilter = null; state.lOff = {}; state.codes = {}; state.askAs = {}; state.coa = null; state.dbf = null; state.dbfEdits = {}; state.dbfDone = null; state.showOldFiles = false; state.fileRenames = {}; state.bm = null;
     $('home').classList.add('hidden'); $('work').classList.remove('hidden');
     renderWork();
@@ -3412,6 +3500,10 @@ window.APP_INFO = {"name":"土地重測資料轉換系統","version":"3.9.0","da
         addChip(f.name, inputKey(f), function () { state.inputs.splice(i, 1); run(); });
       });
     }
+    if (state.kind === 'csv2base' && state.base) ['D2C', 'D2D', 'D2B', 'D14', 'D20'].forEach(function (e) {
+      var d = state.base[e]; if (!d) return;
+      addChip('🗄 ' + d.name + '（' + ({ D2C: '底圖點', D2D: '底圖線', D2B: '底圖宗地', D14: '參考點，比對坐標用', D20: '補點，比對坐標用' })[e] + ' ' + d.db.nrec + ' 筆）', '案件既有的檔', function () { delete state.base[e]; run(); });
+    });
     if (state.dbf) ['D14', 'D20'].forEach(function (e) {
       var d = state.dbf[e];
       if (!d) return;
@@ -3468,9 +3560,11 @@ window.APP_INFO = {"name":"土地重測資料轉換系統","version":"3.9.0","da
       });
     } else if (state.kind === 'csv2base') {
       parts = state.inputs.map(function (inp) {
-        var x = Core.csvToBase(inp.text, inp.name, { outName: state.inputs.length === 1 ? (o.outName || undefined) : undefined });
+        var x = Core.csvToBase(inp.text, inp.name, { outName: state.inputs.length === 1 ? (o.outName || state.base && baseJobName() || undefined) : undefined });
         x.source = inp.name; x.key = inputKey(inp);
-        x.files = x.files.map(function (f) { return f.bin ? { name: f.name, content: new Blob([f.bin], { type: 'application/octet-stream' }), desc: f.desc, binary: true } : f; });
+        var bp = state.inputs.length === 1 ? baseWritePlan(x) : null;
+        if (bp) { x.basePlan = bp; x.files = bp.files; }
+        x.files = x.files.map(function (f) { return f.bin ? { name: f.name, content: new Blob([f.bin], { type: 'application/octet-stream' }), desc: f.desc, binary: true, bin: f.bin } : f; });
         return x;
       });
     } else if (state.kind === 'coa2csv') {
@@ -3588,6 +3682,7 @@ window.APP_INFO = {"name":"土地重測資料轉換系統","version":"3.9.0","da
     renderReview(r);
     renderCoaPanel(r);
     renderDbfPanel(r);
+    renderBasePanel(r);
     renderBasemapPanel(r);
 
     // 副檔名選擇（重測資料匯出時顯示在存檔區最上面）
@@ -4986,6 +5081,7 @@ window.APP_INFO = {"name":"土地重測資料轉換系統","version":"3.9.0","da
     var useCoa = g.coa2csv.length && (!g.l2csv.length || state.coaEnabled || state.kind === 'coa2csv');
     var ALL = ['l2csv', 'raw2mac', 'csv2cntmac'].concat(useCoa ? ['coa2csv'] : []);
     if (!useCoa) g.coa2csv = [];
+    if (state.kind === 'csv2base') { handleFolderBase(entries, folderName); return; }
     var kinds = state.kind === 'basemap' ? [] : state.kind ? [state.kind] : ALL;
     // 輸出航照圖頁面：直接用資料夾裡的 L 檔
     if (state.kind === 'basemap' && g.l2csv.length === 1) { loadGroups([g.l2csv[0]], 'basemap', null); return; }
@@ -5101,6 +5197,8 @@ window.APP_INFO = {"name":"土地重測資料轉換系統","version":"3.9.0","da
   function mergeInputs(files) {
     files = files.filter(function (f) {
       var ext = Core.extName(f.name);
+      if (state.kind === 'csv2base' && ['D14', 'D20', 'D2B', 'D2C', 'D2D'].indexOf(ext) >= 0) { attachBase(f); return false; }
+      if (['D2B', 'D2C', 'D2D'].indexOf(ext) >= 0) return false;
       if ((ext === 'D14' || ext === 'D20') && DBF_KINDS[state.kind]) { attachDbf(f); return false; }
       if (ext === 'D14' || ext === 'D20') { if (ext === 'D14') stashBmD14(f); return false; }
       return true;
@@ -5885,6 +5983,143 @@ window.APP_INFO = {"name":"土地重測資料轉換系統","version":"3.9.0","da
       makeBasemap(state.result, area.bbox, bmShift());
     };
     fit(); guide();
+  }
+
+  // ═════════════ 點位 CSV → 案件既有的底圖（D2C 增加點，或整組取代） ═════════════
+
+  function attachBase(f) {
+    var ext = Core.extName(f.name);
+    try {
+      var db = Core.parseDbf(f.bytes);
+      var need = { D2C: 'COT_NUMBER', D14: 'COT_NUMBER', D20: 'CTL_NAME', D2D: 'LIN_TOP', D2B: 'O_PARCEL' }[ext];
+      if (!db.fields.some(function (x) { return x.name === need; })) throw new Error('欄位不對，不是重測系統的 ' + ext);
+      state.base = state.base || {};
+      state.base[ext] = { name: f.name, path: f.path, bytes: f.bytes, db: db };
+      state.baseDone = null;
+    } catch (e) { toast('讀不懂 ' + f.name + '：' + e.message); }
+  }
+  /** 案件代號：用既有底圖檔的主檔名（例 KC0353） */
+  function baseJobName() {
+    var b = state.base; if (!b) return '';
+    var f = b.D2C || b.D2D || b.D2B || b.D14 || b.D20; return f ? f.name.replace(/\.[^.]*$/, '') : '';
+  }
+  function baseHasDx() { return !!(state.base && (state.base.D2C || state.base.D2D || state.base.D2B)); }
+  /** 依目前選項規劃：坐標要不要換、寫進既有 D2C 或整組取代 */
+  function baseWritePlan(x) {
+    var b = state.base || {}, o = state.baseOpts || { convert: 'auto', mode: 'merge' };
+    var refPts = [];
+    var push = function (d, k, kf, yf, xf) { if (d) d.db.records.forEach(function (q) { if (q.deleted) return; var E = parseFloat(q.values[xf]), N = parseFloat(q.values[yf]); if (E && N) refPts.push({ E: E, N: N, k: kf(q.values) }); }); };
+    push(b.D14, 'D14', function (v) { return (+v.COT_NUMBER) + '.' + String(+v.COT_REF).padStart(2, '0'); }, 'COT_Y', 'COT_X');
+    push(b.D20, 'D20', function (v) { return v.CTL_NAME.trim(); }, 'CTL_Y', 'CTL_X');
+    push(b.D2C, 'D2C', function (v) { return '底圖 ' + (+v.COT_NUMBER); }, 'COT_Y', 'COT_X');
+    if (!refPts.length && !baseHasDx()) return null;
+    var job = baseJobName(), jobDatum = Core.sectionDatum(Core.sectionCode(job));
+    var sg = Core.suggestBaseConvert(x.rows, refPts, jobDatum);
+    var convert = o.convert === 'auto' ? sg.convert : o.convert, shift = o.convert === 'auto' || o.convert === sg.convert ? sg.shift : null;
+    var mode = baseHasDx() && b.D2C ? o.mode : 'replace';
+    var w = Core.planBaseWrite(x, { d2c: b.D2C && b.D2C.db, d2d: b.D2D && b.D2D.db, d2b: b.D2B && b.D2B.db }, { mode: mode, convert: convert, shift: shift });
+    var name = state.opts.outName || job || x.files[0].name.replace(/\.[^.]*$/, '');
+    var files = [];
+    if (w.d2c) files.push({ name: (b.D2C && mode === 'merge' ? b.D2C.name : name + '.D2C'), bin: w.d2c, desc: mode === 'merge' ? '既有底圖 ' + b.D2C.db.nrec + ' 點＋新增 ' + w.rows.length + ' 點' : '底圖點 ' + w.rows.length + ' 點' });
+    if (w.d2d) files.push({ name: (b.D2D ? b.D2D.name : name + '.D2D'), bin: w.d2d, desc: '底圖線（空的）' });
+    if (w.d2b) files.push({ name: (b.D2B ? b.D2B.name : name + '.D2B'), bin: w.d2b, desc: '底圖宗地（空的）' });
+    files.push({ name: name + '_點號對照表.csv', content: w.tableCsv, desc: '原點號／編碼 → 寫入的底圖點號' });
+    return { w: w, sg: sg, convert: convert, shift: shift, mode: mode, files: files, job: job, jobDatum: jobDatum };
+  }
+
+  function renderBasePanel(r) {
+    var panel = $('basePanel');
+    var p = r.kind === 'csv2base' && r.parts.length === 1 ? r.parts[0].basePlan : null;
+    panel.classList.toggle('hidden', !p);
+    if (!p) return;
+    var o = state.baseOpts, w = p.w, b = state.base, sg = p.sg;
+    var cvTxt = { none: '不換', '97to67': '97 → 67', '67to97': '67 → 97' };
+    var h = [];
+    h.push('<div class="bmgrid" style="grid-template-columns:110px 1fr">');
+    h.push('<label>案件</label><div><b>' + esc(p.job || '（未知）') + '</b>' + (Core.SECTION_NAMES[Core.sectionCode(p.job)] ? ' ' + esc(Core.SECTION_NAMES[Core.sectionCode(p.job)]) : '') + '（' + (p.jobDatum === 'TWD67' ? '67 段' : '97 段') + '）</div>');
+    h.push('<label>坐標</label><div><span class="seg bmdat" style="display:inline-flex">' + [['auto', '自動（' + cvTxt[sg.convert] + '）'], ['none', '不換'], ['97to67', '97→67'], ['67to97', '67→97']].map(function (c) {
+      return '<button type="button" class="bsCv' + (o.convert === c[0] ? ' on' : '') + '" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</span>' +
+      '<div class="muted" style="margin-top:4px">' + esc(sg.why || '') + (p.convert !== 'none' && !p.shift ? '（沒有共同點修正：近似公式，誤差約 1～2 m）' : '') + '</div></div>');
+    if (baseHasDx() && b.D2C) h.push('<label>寫法</label><div><span class="seg bmdat" style="display:inline-flex">' +
+      '<button type="button" class="bsMd' + (o.mode === 'merge' ? ' on' : '') + '" data-v="merge">加進既有底圖（建議）</button><button type="button" class="bsMd' + (o.mode === 'replace' ? ' on' : '') + '" data-v="replace">整組取代</button></span>' +
+      '<div class="muted" style="margin-top:4px">' + (o.mode === 'merge' ? '既有 ' + b.D2C.db.nrec + ' 個底圖點保留，新點加在後面；D2D、D2B 不動。' : '<span class="warnTxt">D2C、D2D、D2B 都換成新的（既有的底圖點、線、宗地會不見，有備份 .bak）。</span>') + '</div></div>');
+    h.push('</div>');
+    h.push('<table class="mgtable" style="margin-top:10px"><tr><th>項目</th><th>數量</th><th>說明</th></tr>' +
+      '<tr><td>寫入的點</td><td class="n"><b>' + w.rows.length + '</b></td><td>' + (w.rows.length ? '點號 ' + Math.min.apply(null, w.rows.map(function (x) { return x.num; })) + '～' + Math.max.apply(null, w.rows.map(function (x) { return x.num; })) : '') + '</td></tr>' +
+      '<tr><td>和既有底圖同一點，不寫</td><td class="n">' + w.skipped.length + '</td><td>' + esc(w.skipped.map(function (x) { return x.name + (x.code != null ? '.' + String(x.code).padStart(2, '0') : ''); }).join('、')) + '</td></tr>' +
+      '<tr><td>點號撞到，改號</td><td class="n">' + w.renumbered.length + '</td><td>' + esc(w.renumbered.map(function (x) { return x.from + '→' + x.to; }).join('、')) + '</td></tr></table>');
+    if (state.baseDone) h.push('<div class="status ok" style="margin:10px 0"><div class="si">✓</div><div><div class="st">已寫入</div><div class="ss">' + esc(state.baseDone) + '</div></div></div>');
+    h.push('<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">' + (window.showDirectoryPicker ? '<button class="btn go" type="button" id="baseWrite"' + (state.baseDone || !p.files.some(function (f) { return f.bin; }) ? ' disabled' : '') + '>💾 直接寫入案件（先自動備份 .bak）</button>' : '') +
+      '<span class="muted" style="align-self:center">也可以用下面的「下載」，自己放進案件資料夾。寫入前請先關掉重測系統。</span></div>');
+    $('baseW').innerHTML = h.join('');
+    Array.prototype.forEach.call($('baseW').querySelectorAll('.bsCv'), function (x) { x.onclick = function () { state.baseOpts.convert = x.getAttribute('data-v'); state.baseDone = null; run(); }; });
+    Array.prototype.forEach.call($('baseW').querySelectorAll('.bsMd'), function (x) { x.onclick = function () { state.baseOpts.mode = x.getAttribute('data-v'); state.baseDone = null; run(); }; });
+    if ($('baseWrite')) $('baseWrite').onclick = function () { writeBaseToFolder(p); };
+  }
+
+  /** 寫回案件資料夾：確認檔案沒被改過 → 原檔另存 .bak → 寫新檔；對照表也存進去 */
+  function writeBaseToFolder(p) {
+    var b = state.base || {};
+    var jobs = p.files.filter(function (f) { return f.bin; }).map(function (f) { var ext = Core.extName(f.name); return { name: f.name, data: f.bin, src: b[ext] && b[ext].name === f.name ? b[ext] : null }; });
+    var tbl = p.files.filter(function (f) { return !f.bin; })[0];
+    toast('請選擇案件 ' + (p.job || '') + ' 的資料夾');
+    window.showDirectoryPicker({ mode: 'readwrite' }).then(function (dir) {
+      return Promise.all(jobs.map(function (j) {
+        return dir.getFileHandle(j.name, { create: !j.src }).then(function (h) {
+          j.handle = h;
+          return h.getFile().then(function (f) { return f.arrayBuffer(); }).then(function (buf) {
+            var cur = new Uint8Array(buf);
+            if (j.src && !(cur.length === j.src.bytes.length && cur.every(function (v, i) { return v === j.src.bytes[i]; }))) throw new Error('資料夾裡的 ' + j.name + ' 和剛剛放進來的不一樣（可能是別的資料夾，或檔案已經被改過）。請重新放入最新的檔案再寫入。');
+            j.orig = cur.length ? cur : null;
+          });
+        }, function () { throw new Error('這個資料夾裡找不到 ' + j.name + '，請選案件資料夾'); });
+      })).then(function () {
+        return jobs.reduce(function (pr, j) {
+          return pr.then(function () {
+            if (!j.orig) return null;
+            var bak = j.name + '.bak';
+            return dir.getFileHandle(bak).then(function () { bak = j.name + '.' + stampNow() + '.bak'; }, function () {})
+              .then(function () { return dir.getFileHandle(bak, { create: true }); })
+              .then(function (bh) { j.bak = bak; return bh.createWritable().then(function (w) { return w.write(j.orig).then(function () { return w.close(); }); }); });
+          }).then(function () { return j.handle.createWritable().then(function (w) { return w.write(j.data).then(function () { return w.close(); }); }); });
+        }, Promise.resolve());
+      }).then(function () {
+        if (!tbl) return null;
+        return dir.getFileHandle(tbl.name, { create: true }).then(function (h) { return h.createWritable().then(function (w) { return w.write(tbl.content).then(function () { return w.close(); }); }); });
+      }).then(function () {
+        state.baseDone = jobs.map(function (j) { return j.name + (j.bak ? '（原檔備份 ' + j.bak + '）' : '（新建）'); }).join('、') + (tbl ? '；對照表 ' + tbl.name + ' 也存進去了' : '');
+        // 寫入後既有的檔已經變了：更新記憶，避免重複寫入
+        jobs.forEach(function (j) { var ext = Core.extName(j.name); state.base[ext] = { name: j.name, bytes: j.data, db: Core.parseDbf(j.data) }; });
+        toast('✓ 已寫入案件底圖');
+        renderBasePanel(state.result);
+      });
+    }).catch(function (e) {
+      if (e && e.name === 'AbortError') return;
+      modal('<h3>❌ 沒有寫入</h3><p>' + esc(e.message || e) + '</p><div style="text-align:right"><button class="btn primary" id="bsErr">知道了</button></div>'); $('bsErr').onclick = closeModal;
+    });
+  }
+
+  /** 點位 CSV 頁面選資料夾：找 CSV，加上同資料夾的 D2B、D2C、D2D（和 D14、D20 比對坐標用） */
+  function handleFolderBase(entries, folderName) {
+    var depth = function (p) { return String(p).split('/').length; };
+    var minD = Math.min.apply(null, entries.map(function (x) { return depth(x.path); }).concat([99]));
+    var near = entries.filter(function (x) { return depth(x.path) <= minD + 1; });
+    var csvs = near.filter(function (x) { return /\.(csv|txt)$/i.test(x.file.name); });
+    var dbs = near.filter(function (x) { return ['D2B', 'D2C', 'D2D', 'D14', 'D20'].indexOf(Core.extName(x.file.name)) >= 0 && !/\.bak$/i.test(x.file.name); });
+    var go = function (csv) {
+      var dir = csv.path.replace(/[^/]*$/, '');
+      var pick = {};
+      dbs.forEach(function (x) { var e = Core.extName(x.file.name); if (!pick[e] || x.path.replace(/[^/]*$/, '') === dir) pick[e] = x; });
+      closeModal();
+      readFiles([csv].concat(Object.keys(pick).map(function (k) { return pick[k]; }))).then(function (inputs) { state.inputs = []; state.base = null; state.baseDone = null; mergeInputs(inputs); run(); });
+    };
+    if (!csvs.length) { toast('「' + folderName + '」裡沒有 .csv'); return; }
+    if (csvs.length === 1) { go(csvs[0]); return; }
+    modal('<h3>在「' + esc(folderName) + '」找到 ' + csvs.length + ' 個 CSV，要用哪一個？</h3><div class="muted">同資料夾的 D2B、D2C、D2D 會一起讀進來。</div>' +
+      csvs.map(function (c, i) { return '<button class="card fcard" type="button" data-ci="' + i + '" style="margin-top:8px"><span class="fbody"><span class="t">' + esc(c.file.name) + '</span><span class="d">' + esc(c.path) + '</span></span><span class="fgo">用這個 →</span></button>'; }).join('') +
+      '<div style="text-align:right;margin-top:12px"><button class="btn" id="bfCancel">取消</button></div>', true);
+    $('bfCancel').onclick = closeModal;
+    Array.prototype.forEach.call($('modalBox').querySelectorAll('[data-ci]'), function (b2) { b2.onclick = function () { go(csvs[+b2.getAttribute('data-ci')]); }; });
   }
 
   // ═════════════ 合併兩個重測檔（進階，使用者主動啟用） ═════════════
