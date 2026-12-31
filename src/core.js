@@ -2355,14 +2355,73 @@
   }
 
   /** 新的空 dBASE III（欄位 [[名稱, 型態, 長度, 小數]]），主要檔和來源都沒有 D29 時用 */
-  function newDbf(fields) {
+  function newDbf(fields, noEof) {
     var hlen = 32 + fields.length * 32 + 1, rlen = 1 + fields.reduce(function (a, f) { return a + f[2]; }, 0);
-    var u8 = new Uint8Array(hlen + 1); u8[0] = 3; u8[8] = hlen & 255; u8[9] = hlen >> 8; u8[10] = rlen & 255; u8[11] = rlen >> 8;
+    var u8 = new Uint8Array(hlen + (noEof ? 0 : 1)); u8[0] = 3; u8[8] = hlen & 255; u8[9] = hlen >> 8; u8[10] = rlen & 255; u8[11] = rlen >> 8;
     fields.forEach(function (f, i) { var o = 32 + i * 32; for (var k = 0; k < f[0].length; k++) u8[o + k] = f[0].charCodeAt(k); u8[o + 11] = f[1].charCodeAt(0); u8[o + 16] = f[2]; u8[o + 17] = f[3] || 0; });
-    u8[hlen - 1] = 0x0D; u8[hlen] = 0x1A;
+    u8[hlen - 1] = 0x0D; if (!noEof) u8[hlen] = 0x1A;
     return parseDbf(u8);
   }
   var D29_FIELDS = [['LIN_TOP', 'C', 10], ['LIN_MID', 'C', 10], ['LIN_BOT', 'C', 10], ['LIN_MODE', 'N', 1]];
+
+  // ─── 點位 CSV → 圖解底圖檔（D2B／D2C／D2D），欄位和重測系統寫的一模一樣 ───
+  var D2C_FIELDS = [['COT_NUMBER', 'N', 5], ['COT_REF', 'N', 2], ['COT_Y', 'N', 16, 8], ['COT_X', 'N', 15, 8], ['COT_MATTER', 'N', 1], ['COT_SOURCE', 'N', 1],
+    ['COT_SURVEY', 'N', 2], ['COT_MSE', 'N', 2], ['COT_REMARK', 'C', 12], ['TAU_ID', 'N', 3]];
+  var D2D_FIELDS = [['LIN_TOP', 'N', 5], ['LIN_MID', 'N', 5], ['LIN_BOT', 'N', 5], ['L_SECTION', 'N', 4], ['L_PARCEL', 'N', 4], ['L_PARCEL_E', 'N', 4],
+    ['R_SECTION', 'N', 4], ['R_PARCEL', 'N', 4], ['R_PARCEL_E', 'N', 4], ['LIN_MODE', 'N', 1], ['R_EXAM', 'C', 20], ['L_EXAM', 'C', 20], ['R_IDENT', 'C', 8], ['L_IDENT', 'C', 8]];
+  var D2B_FIELDS = [['O_SECTION', 'N', 4], ['O_PARCEL', 'N', 4], ['O_PARCEL_E', 'N', 4]];
+  for (var bi = 1; bi <= 8; bi++) D2B_FIELDS.push(['MIDARC_' + bi, 'L', 1], ['COORD_' + bi, 'N', 5]);
+
+  /**
+   * 點位 CSV（點號,Y,X[,高程][,編碼]，Y/X 順序自動判斷）→ 圖解底圖檔。
+   * 點號改成整數：有編碼時 點號×100＋編碼（1 編碼 30 → 130、42 編碼 1 → 4201）；沒有編碼就用原點號。
+   * 只寫點（D2C）；D2D、D2B 是空的（欄位齊全），線在重測系統裡自己連。
+   * opts：{ outName, numbering: 'merge'（整數位加編碼，預設）|'plain'（原點號） }
+   */
+  function csvToBase(text, srcName, opts) {
+    opts = opts || {};
+    var base = opts.outName || baseName(srcName || '底圖');
+    var report = [], rows = [], seen = {};
+    String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).forEach(function (l, i) {
+      var t = l.trim(); if (!t) return;
+      var c = t.split(/\s*[,\t;]\s*|\s+/).filter(function (x) { return x !== ''; });
+      if (c.length < 3) { report.push({ level: 'info', msg: '第 ' + (i + 1) + ' 行不是坐標（欄位不足），略過', line: i + 1 }); return; }
+      var yi = -1, xi = -1;
+      for (var k = 1; k < c.length - 1; k++) { if (isYVal(c[k]) && isXVal(c[k + 1])) { yi = k; xi = k + 1; break; } if (isXVal(c[k]) && isYVal(c[k + 1])) { yi = k + 1; xi = k; break; } }
+      if (yi < 0) { report.push({ level: 'info', msg: '第 ' + (i + 1) + ' 行找不到 TM2 坐標（Y 7 位、X 6 位整數），略過：' + t.slice(0, 40), line: i + 1 }); return; }
+      var name = c[0], rest = c.slice(Math.max(yi, xi) + 1);
+      var code = rest.length >= 2 ? rest[rest.length - 1] : (rest.length === 1 && /^\d{1,2}$/.test(rest[0]) && !/\./.test(rest[0]) ? rest[0] : null);
+      if (code != null && !/^\d{1,2}$/.test(code)) code = null;
+      var m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(name);
+      if (!m) { report.push({ level: 'warn', msg: '點號「' + name + '」不是數字，底圖點號要整數，這點沒有寫入', line: i + 1 }); return; }
+      var n = parseInt(m[1], 10);
+      if (code == null && m[2] != null) code = m[2].length === 1 ? m[2] + '0' : m[2];
+      var num = opts.numbering === 'plain' || code == null ? n : n * 100 + parseInt(code, 10);
+      if (num > 99999) { report.push({ level: 'error', msg: '點號 ' + name + (code != null ? '（編碼 ' + code + '）' : '') + ' 換成 ' + num + '，超過 5 位數（99999），沒有寫入', line: i + 1 }); return; }
+      if (seen[num]) { report.push({ level: 'error', msg: '點號 ' + num + ' 重複（第 ' + seen[num] + ' 行和第 ' + (i + 1) + ' 行），第二個沒有寫入', line: i + 1 }); return; }
+      seen[num] = i + 1;
+      rows.push({ num: num, name: name, code: code, y: parseFloat(c[yi]), x: parseFloat(c[xi]), z: rest.length >= 2 ? rest[0] : '', line: i + 1 });
+    });
+    var d2c = newDbf(D2C_FIELDS, true), d2d = newDbf(D2D_FIELDS, true), d2b = newDbf(D2B_FIELDS, true);
+    var now = opts.now;
+    var files = [];
+    if (rows.length) {
+      var u2c = appendDbf(d2c, rows.map(function (r) {
+        return { COT_NUMBER: String(r.num), COT_REF: '0', COT_Y: r.y.toFixed(8), COT_X: r.x.toFixed(8), COT_MATTER: '0', COT_SOURCE: '0', COT_SURVEY: '0', COT_MSE: '0',
+          COT_REMARK: (r.name + (r.code != null ? '.' + pad(+r.code, 2) : '')).slice(0, 12), TAU_ID: '' };
+      }), now);
+      var stamp = function (db) { var u = new Uint8Array(db.u8); var d = now ? new Date(now) : new Date(); u[1] = d.getFullYear() - 1900; u[2] = d.getMonth() + 1; u[3] = d.getDate(); return u; };
+      files.push({ name: base + '.D2C', bin: u2c, desc: '底圖點 ' + rows.length + ' 點（重測系統圖解底圖格式）' });
+      files.push({ name: base + '.D2D', bin: stamp(d2d), desc: '底圖線（空的，線在重測系統裡自己連）' });
+      files.push({ name: base + '.D2B', bin: stamp(d2b), desc: '底圖宗地（空的）' });
+      var tbl = ['原點號,編碼,底圖點號,Y,X,高程'].concat(rows.map(function (r) { return [r.name, r.code == null ? '' : r.code, r.num, r.y.toFixed(3), r.x.toFixed(3), r.z].join(','); }));
+      files.push({ name: base + '_點號對照表.csv', content: '\uFEFF' + tbl.join('\r\n') + '\r\n', desc: '原點號／編碼 → 底圖點號' });
+    } else report.push({ level: 'error', msg: '沒有讀到任何坐標' });
+    var codes = {}; rows.forEach(function (r) { var k = r.code == null ? '（無）' : r.code; codes[k] = (codes[k] || 0) + 1; });
+    return { kind: 'csv2base', files: files, report: report, rows: rows, codes: codes,
+      preview: rows.map(function (r) { return { name: String(r.num), y: r.y.toFixed(3), x: r.x.toFixed(3), type: '底圖點', orig: r.name + (r.code != null ? '（' + r.code + '）' : '') }; }),
+      perFile: [{ type: '底圖點', count: rows.length }], stats: { points: rows.length } };
+  }
 
   /** 空的 dBASE（沿用另一個檔的欄位定義），主要檔缺 D29 等時用 */
   function emptyDbfLike(db) {
@@ -2529,6 +2588,7 @@
     worldFileText: worldFileText,
     SECTIONS_67: SECTIONS_67,
     planMerge: planMerge,
+    csvToBase: csvToBase,
     planDxfMerge: planDxfMerge,
     dxfLayerDefault: dxfLayerDefault,
     parseDxf: parseDxf,

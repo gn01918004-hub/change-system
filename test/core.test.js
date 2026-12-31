@@ -707,3 +707,19 @@ test('合併到重測系統：DXF（CAD 圖）不一樣的點寫成參考點 .97
   const p2 = Core.planDxfMerge(main, dxf, { layers: { SPLIT: false } });
   assert.strictEqual(p2.counts.ref, 1); assert.strictEqual(p2.d29.length, 0);
 });
+
+test('點位 CSV → 圖解底圖檔：點號×100＋編碼、只寫點、欄位和重測系統一樣', () => {
+  const csv = '1,2708209.313,216162.358,6.763,30\n19,2708224.613,216169.751,6.13,60\n42,2708205.759,216070.194,5.189,1\n43,216047.442,2708183.597,4.692,2\nQ5,2708200,216100,1,30\n,,\n';
+  const r = Core.csvToBase(csv, '20271231.csv', {});
+  assert.deepStrictEqual(r.rows.map((x) => x.num), [130, 1960, 4201, 4302]); // 第 4 行 X、Y 對調也認得
+  assert.ok(r.report.some((x) => /Q5/.test(x.msg)));
+  assert.deepStrictEqual(r.files.map((f) => f.name), ['20271231.D2C', '20271231.D2D', '20271231.D2B', '20271231_點號對照表.csv']);
+  const d2c = Core.parseDbf(r.files[0].bin);
+  assert.strictEqual(d2c.nrec, 4); assert.strictEqual(d2c.rlen, 60); assert.strictEqual(d2c.hlen, 353);
+  assert.strictEqual(d2c.records[3].values.COT_Y.trim(), '2708183.59700000');
+  assert.strictEqual(d2c.records[0].values.COT_REMARK.trim(), '1.30');
+  const d2d = Core.parseDbf(r.files[1].bin), d2b = Core.parseDbf(r.files[2].bin);
+  assert.strictEqual(d2d.nrec, 0); assert.strictEqual(d2d.rlen, 97); assert.strictEqual(d2b.rlen, 61);
+  assert.deepStrictEqual(Core.csvToBase(csv, 'a.csv', { numbering: 'plain', outName: 'KC1101' }).rows.map((x) => x.num), [1, 19, 42, 43]);
+  assert.strictEqual(Core.csvToBase('2000,2708209.313,216162.358,1,30', 'a.csv').report[0].level, 'error'); // 200030 超過 5 位數
+});

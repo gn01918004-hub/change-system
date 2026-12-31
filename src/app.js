@@ -62,6 +62,20 @@
       step2: '選擇範圍',
       next: function (r) { return KINDS.l2csv.next(r); }
     },
+    csv2base: {
+      title: '點位 CSV → 圖解底圖檔',
+      accept: '.csv,.txt',
+      hint: '每行：點號,Y,X,高程,編碼（Y、X 順序自動判斷）；點號改成整數：點號×100＋編碼，例 1 編碼 30 → 130',
+      step2: '檢查點位',
+      next: function (r) {
+        var b = r.files.length ? r.files[0].name.replace(/\.[^.]*$/, '') : '案件';
+        return [
+          '把 <b>' + esc(b) + '.D2C</b>、<b>.D2D</b>、<b>.D2B</b> 三個檔放進重測系統的案件資料夾（檔名要和案件代號一樣，可以在上面改）。<b>資料夾裡已經有同名的底圖檔時會被取代，請先備份。</b>',
+          '在重測系統打開這個案件，就看得到底圖點；點號是「原點號×100＋編碼」（例 1 編碼 30 → 130），對照看 <b>_點號對照表.csv</b>。',
+          '這次只寫點，D2D（線）、D2B（宗地）是空的，線在重測系統裡自己連。'
+        ];
+      }
+    },
     merge: {
       title: '合併到重測系統',
       accept: '',
@@ -239,6 +253,13 @@
         x.source = g.label;
         return x;
       });
+    } else if (state.kind === 'csv2base') {
+      parts = state.inputs.map(function (inp) {
+        var x = Core.csvToBase(inp.text, inp.name, { outName: state.inputs.length === 1 ? (o.outName || undefined) : undefined });
+        x.source = inp.name; x.key = inputKey(inp);
+        x.files = x.files.map(function (f) { return f.bin ? { name: f.name, content: new Blob([f.bin], { type: 'application/octet-stream' }), desc: f.desc, binary: true } : f; });
+        return x;
+      });
     } else if (state.kind === 'coa2csv') {
       var cg = lGroups(state.inputs);
       var c = coaState();
@@ -295,7 +316,7 @@
     if (state.kind === 'csv2cntmac') r.stats.maxErrMm = Math.max.apply(null, parts.map(function (p) { return p.stats.maxErrMm || 0; }));
     // 使用者改過的檔名
     r.files.forEach(function (f) { f.origName = f.name; if (state.fileRenames[f.name]) f.name = state.fileRenames[f.name]; });
-    if (GROUPED[state.kind] || state.kind === 'basemap') r.perFile = [].concat.apply([], parts.map(function (p) { return p.perFile; }));
+    if (GROUPED[state.kind] || state.kind === 'basemap' || state.kind === 'csv2base') r.perFile = [].concat.apply([], parts.map(function (p) { return p.perFile; }));
     state.result = r;
     renderResult();
   }
@@ -358,7 +379,16 @@
 
     // 副檔名選擇（重測資料匯出時顯示在存檔區最上面）
     var db = $('deviceBar'); db.innerHTML = '';
-    db.classList.toggle('hidden', !GROUPED[r.kind]);
+    db.classList.toggle('hidden', !GROUPED[r.kind] && r.kind !== 'csv2base');
+    if (r.kind === 'csv2base' && state.inputs.length === 1) {
+      var nrow = el('div', { 'class': 'devrow' });
+      nrow.appendChild(el('span', { 'class': 'lbl' }, '檔名（案件代號）：'));
+      var nin = el('input', { type: 'text', id: 'baseName', value: state.opts.outName || state.inputs[0].name.replace(/\.[^.]*$/, ''), style: 'width:160px;padding:6px 10px;font-size:16px' });
+      nin.onchange = function () { state.opts.outName = nin.value.trim(); run(); };
+      nrow.appendChild(nin);
+      nrow.appendChild(el('span', { 'class': 'muted' }, '預設是 CSV 的檔名；改成案件代號（例 KC1101）就會產生 KC1101.D2C／.D2D／.D2B'));
+      db.appendChild(nrow);
+    }
     if (GROUPED[r.kind]) {
       var fmt = state.opts.outFormat || 'csv';
       var row0 = el('div', { 'class': 'devrow' });
@@ -431,11 +461,11 @@
       var shown = mainFiles.concat(state.showOldMac ? oldFiles : []);
       shown.forEach(function (f) {
         var d = el('div', { 'class': 'file' + (f.recommended ? ' rec' : '') });
-        var lines = f.content.split('\r\n').length - 1;
+        var lines = f.binary ? 0 : f.content.split('\r\n').length - 1;
         d.innerHTML = '<div class="grow"><div class="fn"><span class="fname" tabindex="0" role="button" title="點一下改檔名">' + esc(f.name) + ' <span class="pen">✏️</span></span>' +
           (f.name !== f.origName ? ' <span class="muted renamed">（原檔名 ' + esc(f.origName) + '）</span>' : '') +
           (f.recommended ? '<span class="badge rec">建議使用</span>' : '') + '</div>' +
-          '<div class="fd">' + esc(f.desc || '') + '（' + lines + ' 行）</div></div>';
+          '<div class="fd">' + esc(f.desc || '') + (f.binary ? '' : '（' + lines + ' 行）') + '</div></div>';
         bindRename(d.querySelector('.fname'), f);
         var stat = el('div', { 'class': 'fstat ' + (saveLog[f.origName || f.name] ? saveLog[f.origName || f.name].kind : ''), 'data-key': f.origName || f.name });
         stat.textContent = saveLog[f.origName || f.name] ? saveLog[f.origName || f.name].text : '';
@@ -443,11 +473,12 @@
         var view = el('button', { 'class': 'btn small' }, '看內容');
         var dl = el('button', { 'class': 'btn go' }, '⬇ 下載');
         var pre = el('pre', { 'class': 'view hidden' });
-        pre.textContent = f.content.length > 200000 ? f.content.slice(0, 200000) + '\n…（太長，只顯示前段）' : f.content;
+        pre.textContent = f.binary ? '' : f.content.length > 200000 ? f.content.slice(0, 200000) + '\n…（太長，只顯示前段）' : f.content;
         view.onclick = function () { pre.classList.toggle('hidden'); view.textContent = pre.classList.contains('hidden') ? '看內容' : '收起來'; };
         dl.onclick = function () { download(f); };
         if (f.old) d.className += ' oldfile';
-        d.appendChild(view); d.appendChild(dl); d.appendChild(pre);
+        if (!f.binary) d.appendChild(view);
+        d.appendChild(dl); d.appendChild(pre);
         fw.appendChild(d);
       });
       if (oldFiles.length) {
@@ -529,6 +560,7 @@
     csv2cntmac: [['ok', '要轉換'], ['flag', '要轉換但有疑慮'], ['off', '剔除（不轉換）'], ['station', '虛擬測站 / 後視']],
     raw2mac: [['station', '測站'], ['known', '檔案內已知點'], ['obs', '觀測點（推算位置）']],
     l2csv: [['ctl', '控制點 L02'], ['bnd', '界址點/參考點 L14'], ['add', '補點 L20']],
+    csv2base: [['other', '底圖點']],
     basemap: [['ctl', '控制點 L02'], ['bnd', '界址點/參考點 L14'], ['add', '補點 L20']],
     coa2csv: [['ctl', '控制點 .CTL'], ['bnd', '界址點 .COA']]
   };

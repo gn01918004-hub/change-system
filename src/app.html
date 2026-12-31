@@ -450,6 +450,12 @@ input.fnedit{font:700 17px Consolas,"Courier New",monospace;padding:3px 8px;bord
             <span class="d">GPS / VRS 控制器輸出的坐標，會自動整理雜點</span>
             <span class="flow"><b>.CSV</b> → <b>.cnt</b>（有 D14、D20 時直接寫入）</span></span>
         </button>
+        <button class="card" data-kind="csv2base">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="6" r="1.6"/><circle cx="12" cy="4" r="1.6"/><circle cx="19" cy="8" r="1.6"/><circle cx="8" cy="14" r="1.6"/><circle cx="16" cy="16" r="1.6"/><path d="M3 21h18"/></svg></span>
+          <span><span class="t">點位 CSV → 圖解底圖檔</span>
+            <span class="d">把測量點寫成重測系統的底圖，拿來套圖；點號改成整數（點號×100＋編碼）</span>
+            <span class="flow"><b>.CSV</b> → <b>.D2C</b> <b>.D2D</b> <b>.D2B</b></span></span>
+        </button>
       </div>
       <div class="group out">
         <h2><span class="tag">匯出</span>重測系統 → 外業儀器</h2>
